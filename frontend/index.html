@@ -8,7 +8,7 @@
     <meta http-equiv="Expires" content="0">
     <title>RationSetu — Smart Ration Distribution Machine</title>
     <link rel="icon" type="image/png" href="/static/rationsetu-logo.png">
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v9">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v10">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -23,6 +23,7 @@
                 <div class="kiosk-brand-title" data-i18n="brandTitle">RATIONSETU</div>
                 <div class="kiosk-brand-sub" data-i18n="brandSub">SMART RATION DISTRIBUTION SYSTEM</div>
             </div>
+            <span class="kiosk-govt-pill" data-i18n="govtPill">GOVT. OF INDIA</span>
         </div>
         <div class="kiosk-top-right">
             <div id="kiosk-lang-switch" class="kiosk-lang-switch" role="group" aria-label="Language switch">
@@ -30,8 +31,6 @@
                 <button type="button" id="lang-hi-btn" class="kiosk-lang-btn">हिंदी</button>
             </div>
             <button type="button" id="kiosk-voice-toggle" class="kiosk-voice-btn" aria-pressed="true">🔊 Voice ON</button>
-            <span class="kiosk-govt-pill" data-i18n="govtPill">GOVT. OF INDIA</span>
-            <span class="kiosk-ready-pill"><i class="ready-dot"></i> <span data-i18n="readyPill">MACHINE READY</span></span>
             <a href="/dealer" id="kiosk-dealer-btn" class="kiosk-dealer-btn" data-i18n="dealerRefillBtn" title="Dealer Login to Unlock &amp; Refill Hopper">🔑 Dealer Refill</a>
         </div>
     </header>
@@ -345,6 +344,11 @@
         </section>
     </div>
 
-    <script src="/static/app.js?v=20261206_v9"></script>
+    <footer class="kiosk-statusbar">
+        <span class="kiosk-ready-pill"><i class="ready-dot"></i> <span data-i18n="readyPill">MACHINE READY</span></span>
+        <span class="kiosk-footer-meta" data-i18n="footerTag">AUTOMATED PDS DISPENSING UNIT • BIOMETRIC &amp; LOAD-CELL VERIFIED</span>
+    </footer>
+
+    <script src="/static/app.js?v=20261206_v10"></script>
 </body>
 </html>

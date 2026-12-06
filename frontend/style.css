@@ -99,13 +99,14 @@ body {
 .kiosk-ready-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: #ffffff;
+    gap: 7px;
+    background: #ecfdf5;
+    border: 1.5px solid #86efac;
+    color: var(--primary-hover);
     font-size: 11.5px;
-    font-weight: 700;
-    padding: 6px 12px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    padding: 5px 12px;
     border-radius: 999px;
 }
 
@@ -113,8 +114,27 @@ body {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #4ade80;
-    box-shadow: 0 0 8px #4ade80;
+    background: #16a34a;
+    box-shadow: 0 0 8px rgba(22, 163, 74, 0.55);
+}
+
+.kiosk-statusbar {
+    background: #f6faf7;
+    border-top: 1px solid var(--border);
+    padding: 10px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.kiosk-footer-meta {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--text-muted);
+    text-transform: uppercase;
 }
 
 .kiosk-lang-switch {
@@ -1135,8 +1155,9 @@ body {
     .kiosk-topbar {
         padding: 10px 16px;
     }
-    .kiosk-ready-pill {
-        display: none;
+    .kiosk-statusbar {
+        padding: 10px 16px;
+        justify-content: center;
     }
     #app {
         padding: 14px;
