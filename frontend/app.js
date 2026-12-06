@@ -262,18 +262,18 @@ document.addEventListener('DOMContentLoaded', () => {
         livenessIcon.textContent = '✓';
         livenessText.textContent = statusMessage;
 
-        // Keep face image visible in oval and pause video cleanly without crashing WebAssembly
-        try { faceVideo.pause(); } catch(e) {}
-
-        // Capture frame to 320x240 canvas for fast, lightweight transfer (~25KB)
+        // Capture frame FIRST while video is active, then pause cleanly
         faceCanvas.width = 320;
         faceCanvas.height = 240;
         const ctx = faceCanvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         // Un-mirror snapshot for correct orientation
         ctx.translate(320, 0);
         ctx.scale(-1, 1);
         ctx.drawImage(faceVideo, 0, 0, 320, 240);
         const base64Img = faceCanvas.toDataURL('image/jpeg', 0.85);
+
+        try { faceVideo.pause(); } catch(e) {}
 
         try {
             const res = await fetch('/api/beneficiaries/verify-face', {

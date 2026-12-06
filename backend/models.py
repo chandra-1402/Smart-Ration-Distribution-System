@@ -226,6 +226,7 @@ class BiometricAuditLog(Base):
     cos_sim = Column(Float, default=0.0)
     matched_member_name = Column(String, nullable=True)
     snapshot_url = Column(String, nullable=True)
+    snapshot_data = Column(String, nullable=True)
     reason = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

@@ -1120,8 +1120,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             d.logs.forEach(l => {
                 const tr = document.createElement('tr');
-                const imgHtml = l.snapshot_url
-                    ? `<a href="${l.snapshot_url}" target="_blank"><img src="${l.snapshot_url}" class="audit-thumb" title="Click to view full capture"></a>`
+                const imgSrc = l.snapshot_data || l.snapshot_url;
+                const imgHtml = imgSrc
+                    ? `<a href="${l.snapshot_url || imgSrc}" target="_blank"><img src="${imgSrc}" class="audit-thumb" title="Click to view full capture"></a>`
                     : `<span style="font-size:11px; color:var(--text-muted);">No Img</span>`;
                 tr.innerHTML = `
                     <td>${imgHtml}</td>

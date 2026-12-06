@@ -118,6 +118,10 @@ def ensure_schema_migrations():
         gsi_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(govt_stock_issues)")).fetchall()]
         if "dealer_name" not in gsi_cols:
             conn.execute(text("ALTER TABLE govt_stock_issues ADD COLUMN dealer_name VARCHAR DEFAULT 'Vikram Singh'"))
+
+        bal_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(biometric_audit_logs)")).fetchall()]
+        if "snapshot_data" not in bal_cols:
+            conn.execute(text("ALTER TABLE biometric_audit_logs ADD COLUMN snapshot_data VARCHAR"))
         conn.commit()
 
 def get_machine_settings(db: Session) -> models.MachineSettings:
@@ -546,6 +550,22 @@ def save_registered_face(beneficiary_id: str, photo_base64: str, filename_overri
         print(f"Error saving registered face: {e}")
     return None
 
+def _encode_audit_snapshot_data_url(img) -> Optional[str]:
+    """Encode a compact JPEG data URL (~10KB) so captured verification faces persist even across ephemeral restarts."""
+    try:
+        h, w = img.shape[:2]
+        if w > 220:
+            scale = 220.0 / w
+            thumb = cv2.resize(img, (220, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+        else:
+            thumb = img
+        ok, buf = cv2.imencode(".jpg", thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
+        if ok:
+            return "data:image/jpeg;base64," + base64.b64encode(buf).decode("ascii")
+    except Exception as e:
+        print(f"Error encoding audit thumbnail: {e}")
+    return None
+
 def save_audit_snapshot(beneficiary_id: str, img, matched: bool) -> Optional[str]:
     try:
         audit_dir = os.path.join(os.path.dirname(__file__), "uploads", "audit")
@@ -585,6 +605,8 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
     if img is None:
         raise HTTPException(status_code=400, detail="Could not decode image")
 
+    snap_data = _encode_audit_snapshot_data_url(img)
+
     # Collect candidate registered faces (primary holder + any registered family members)
     candidates = []
     if beneficiary.photo_url:
@@ -602,6 +624,18 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
                 candidates.append((f"{member.name} ({member.relation})", m_path))
 
     if not candidates:
+        audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, False)
+        db.add(models.BiometricAuditLog(
+            beneficiary_id=beneficiary.beneficiary_id,
+            attempted_name=beneficiary.name,
+            matched=False,
+            confidence=0.0,
+            cos_sim=0.0,
+            snapshot_url=audit_url,
+            snapshot_data=snap_data,
+            reason="No enrolled reference photo found for beneficiary"
+        ))
+        db.commit()
         raise HTTPException(
             status_code=400,
             detail=f"No face photo enrolled for {beneficiary.name} ({beneficiary.beneficiary_id}). Please enroll face photo in the Admin Dashboard first."
@@ -628,6 +662,18 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
                 break
 
     if best_result is None:
+        audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, False)
+        db.add(models.BiometricAuditLog(
+            beneficiary_id=beneficiary.beneficiary_id,
+            attempted_name=beneficiary.name,
+            matched=False,
+            confidence=0.0,
+            cos_sim=0.0,
+            snapshot_url=audit_url,
+            snapshot_data=snap_data,
+            reason="Could not read registered reference face photo"
+        ))
+        db.commit()
         raise HTTPException(status_code=500, detail="Could not read registered face image from disk.")
 
     if not any_live_detected or not best_result.get("face_detected_live"):
@@ -639,6 +685,7 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
             confidence=0.0,
             cos_sim=0.0,
             snapshot_url=audit_url,
+            snapshot_data=snap_data,
             reason="No live face detected in frame"
         ))
         db.commit()
@@ -659,6 +706,7 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
             confidence=confidence,
             cos_sim=cos_sim,
             snapshot_url=audit_url,
+            snapshot_data=snap_data,
             reason="Face not Matched"
         ))
         db.commit()
@@ -668,6 +716,7 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
         )
 
     # Save photo snapshot for audit & display
+    audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, True)
     uploads_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
     os.makedirs(uploads_dir, exist_ok=True)
     filename = f"{beneficiary.beneficiary_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}.jpg"
@@ -682,7 +731,8 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
         confidence=confidence,
         cos_sim=cos_sim,
         matched_member_name=matched_member_name,
-        snapshot_url=photo_url,
+        snapshot_url=audit_url or photo_url,
+        snapshot_data=snap_data,
         reason=f"Verified via {matched_member_name}" if matched_member_name else "Verified Primary Beneficiary"
     ))
     db.commit()
@@ -1908,6 +1958,7 @@ def get_biometric_audit_logs(db: Session = Depends(get_db)):
             "cos_sim": l.cos_sim,
             "matched_member_name": l.matched_member_name,
             "snapshot_url": l.snapshot_url,
+            "snapshot_data": l.snapshot_data,
             "reason": l.reason,
             "created_at": l.created_at.isoformat()
         } for l in logs]
