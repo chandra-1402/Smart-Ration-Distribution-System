@@ -490,6 +490,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let editingDealerId = null;
 
+    function bindStatusToggle(groupId, inputId) {
+        const group = document.getElementById(groupId);
+        const input = document.getElementById(inputId);
+        if (!group || !input) return () => {};
+        const setVal = (val) => {
+            input.value = val;
+            group.querySelectorAll('.status-toggle-btn').forEach(btn => {
+                const bVal = btn.getAttribute('data-val');
+                btn.classList.remove('is-active', 'is-suspended');
+                if (bVal === val) {
+                    btn.classList.add(val === 'Active' ? 'is-active' : 'is-suspended');
+                }
+            });
+        };
+        group.querySelectorAll('.status-toggle-btn').forEach(btn => {
+            btn.addEventListener('click', () => setVal(btn.getAttribute('data-val')));
+        });
+        return setVal;
+    }
+
+    const setDealerStatus = bindStatusToggle('dealer-status-toggle', 'dmod-status');
+    const setBenStatus = bindStatusToggle('ben-status-toggle', 'mod-ben-status');
+
     function openDealerModal(dealer = null) {
         const overlay = document.getElementById('dealer-modal-overlay');
         if (!overlay) return;
@@ -504,7 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('dmod-phone').value = dealer ? (dealer.phone || '') : '';
         document.getElementById('dmod-machine-id').value = dealer ? (dealer.machine_id || 'ESP32_01') : 'ESP32_01';
         document.getElementById('dmod-address').value = dealer ? (dealer.address || '') : '';
-        document.getElementById('dmod-status').value = dealer ? (dealer.status || 'Active') : 'Active';
+        setDealerStatus(dealer ? (dealer.status || 'Active') : 'Active');
         const supplyGroup = document.getElementById('dmod-supply-group');
         if (supplyGroup) supplyGroup.style.display = dealer ? 'none' : 'block';
         document.getElementById('dmod-initial-supply').value = '0';
@@ -674,24 +697,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     dealers.forEach(dl => {
                         const tr = document.createElement('tr');
                         const stClass = dl.status === 'Active' ? 'tier-BPL' : 'tier-AAY';
-                        const fillPct = dl.supplied_kg > 0 ? Math.min(100, Math.round((dl.filled_kg / dl.supplied_kg) * 100)) : 0;
                         tr.innerHTML = `
                             <td>
-                                <span class="dealer-shop-chip">${dl.shop_id}</span>
-                                <div class="dealer-machine-sub">${dl.machine_id || 'ESP32_01'}</div>
+                                <strong>${dl.shop_id}</strong>
+                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div>
                             </td>
                             <td>
-                                <strong style="color:#0f172a;">${dl.name}</strong>
-                                <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${dl.phone || dl.email}${dl.address ? ' • ' + dl.address : ''}</div>
+                                <strong>${dl.name}</strong>
+                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.phone || dl.email}</div>
                             </td>
-                            <td style="font-weight:700; font-variant-numeric:tabular-nums;">${dl.supplied_kg.toFixed(2)} KG</td>
-                            <td>
-                                <div class="dealer-fill-wrap">
-                                    <span style="color:#ea580c; font-weight:700; font-variant-numeric:tabular-nums;">${dl.filled_kg.toFixed(2)} KG</span>
-                                    <div class="dealer-mini-track" title="${fillPct}% poured into hopper"><div class="dealer-mini-fill" style="width:${fillPct}%"></div></div>
-                                </div>
-                            </td>
-                            <td style="color:#2563eb; font-weight:700; font-variant-numeric:tabular-nums;">${dl.reserve_kg.toFixed(2)} KG</td>
+                            <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
+                            <td style="color:#ea580c; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
+                            <td style="color:#2563eb; font-weight:700;">${dl.reserve_kg.toFixed(2)} KG</td>
                             <td><span class="card-tier-badge ${stClass}">${dl.status}</span></td>
                             <td>
                                 <div class="row-actions">
@@ -1276,7 +1293,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const carryEl = document.getElementById('mod-ben-carryover');
         if (carryEl) carryEl.value = bData && bData.carryover_quantity !== undefined ? bData.carryover_quantity : '0.0';
         document.getElementById('mod-ben-collected').value = bData ? bData.collected_quantity : '0.0';
-        document.getElementById('mod-ben-status').value = bData ? bData.status : 'Active';
+        setBenStatus(bData ? bData.status : 'Active');
 
         modalMembersList = (bData && Array.isArray(bData.members))
             ? bData.members.map(m => ({ ...m, photo_base64: null }))
