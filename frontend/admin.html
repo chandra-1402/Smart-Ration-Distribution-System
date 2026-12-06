@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v5">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v9">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -1025,40 +1025,46 @@
 
     <!-- Add / Edit Dealer Modal -->
     <div id="dealer-modal-overlay" class="modal-overlay hidden">
-        <div class="modal-card" style="max-width: 620px;">
+        <div class="modal-card" style="max-width: 600px;">
+            <div class="modal-tricolor-strip"></div>
             <div class="modal-header">
                 <div class="modal-header-text">
                     <div class="modal-badge-row">
                         <span class="gov-badge-pill">FPS DEALER</span>
-                        <span class="modal-meta-tag">Linked Machine Custodian</span>
+                        <span class="modal-meta-tag">Custodian &amp; Stock Ledger</span>
                     </div>
                     <h3 id="dmod-title">Register New Dealer</h3>
-                    <p class="modal-subtitle">Create or edit dealer profile, portal credentials, and assigned machine shop ID.</p>
+                    <p class="modal-subtitle">Manage FPS shop identity, machine assignment, and dealer credentials.</p>
                 </div>
                 <button type="button" id="dmod-close" class="modal-close-icon" title="Close">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-section">
                     <div class="section-header">
-                        <span class="section-icon">🏪</span>
-                        <h4>Dealer Identity &amp; Portal Credentials</h4>
+                        <span class="section-icon">🪪</span>
+                        <h4>Shop &amp; Dealer Identity</h4>
                     </div>
                     <div class="form-grid-2">
                         <div class="input-group">
-                            <label for="dmod-shop-id">Shop ID (Dealer Login ID) <span class="req">*</span></label>
-                            <input type="text" id="dmod-shop-id" placeholder="e.g. FPS-JH-02">
+                            <label for="dmod-shop-id">Shop ID <span class="req">*</span></label>
+                            <div class="input-with-icon">
+                                <span class="input-icon">#</span>
+                                <input type="text" id="dmod-shop-id" placeholder="e.g. FPS-JH-02">
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-status">Account Status</label>
+                            <select id="dmod-status">
+                                <option value="Active">Active</option>
+                                <option value="Suspended">Suspended</option>
+                            </select>
                         </div>
                         <div class="input-group">
                             <label for="dmod-name">Dealer Full Name <span class="req">*</span></label>
-                            <input type="text" id="dmod-name" placeholder="e.g. Ramesh Kumar">
-                        </div>
-                        <div class="input-group">
-                            <label for="dmod-email">Dealer Email <span class="req">*</span></label>
-                            <input type="email" id="dmod-email" placeholder="e.g. ramesh@smartration.gov">
-                        </div>
-                        <div class="input-group">
-                            <label for="dmod-password">Portal Password <span class="req" id="dmod-pass-req">*</span></label>
-                            <input type="password" id="dmod-password" placeholder="Enter password">
+                            <div class="input-with-icon">
+                                <span class="input-icon">👤</span>
+                                <input type="text" id="dmod-name" placeholder="e.g. Ramesh Kumar">
+                            </div>
                         </div>
                         <div class="input-group">
                             <label for="dmod-phone">Contact Phone</label>
@@ -1068,26 +1074,41 @@
                             <label for="dmod-machine-id">Assigned Machine ID</label>
                             <input type="text" id="dmod-machine-id" value="ESP32_01" placeholder="e.g. ESP32_01">
                         </div>
-                        <div class="input-group" style="grid-column: span 2;">
+                        <div class="input-group">
                             <label for="dmod-address">FPS Shop Address / Ward</label>
-                            <input type="text" id="dmod-address" placeholder="e.g. Ward 7, Ranchi Main Road">
+                            <input type="text" id="dmod-address" placeholder="e.g. Ward 7, Ranchi">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="section-header">
+                        <span class="section-icon">🔐</span>
+                        <h4>Account Access &amp; Opening Stock</h4>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="input-group">
+                            <label for="dmod-email">Dealer Email <span class="req">*</span></label>
+                            <input type="email" id="dmod-email" placeholder="e.g. ramesh@smartration.gov">
                         </div>
                         <div class="input-group">
-                            <label for="dmod-status">Account Status</label>
-                            <select id="dmod-status">
-                                <option value="Active">Active</option>
-                                <option value="Suspended">Suspended</option>
-                            </select>
+                            <label for="dmod-password">Password <span class="req" id="dmod-pass-req">*</span></label>
+                            <input type="password" id="dmod-password" placeholder="Leave blank to keep current">
                         </div>
-                        <div class="input-group" id="dmod-supply-group">
-                            <label for="dmod-initial-supply">Initial Govt Supply (KG)</label>
-                            <input type="number" id="dmod-initial-supply" min="0" step="1" value="0">
+                        <div class="input-group full-width" id="dmod-supply-group">
+                            <label for="dmod-initial-supply">Initial Govt Supply (Optional)</label>
+                            <div class="input-with-suffix">
+                                <input type="number" id="dmod-initial-supply" min="0" step="1" value="0">
+                                <span class="input-suffix">KG</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <div class="modal-footer-hint">Linked to Dealer Portal &amp; Grain Ledger</div>
+                <div class="modal-footer-hint">
+                    <span class="lock-icon">🔒</span> Official FPS Dealer Record
+                </div>
                 <div class="modal-footer-actions">
                     <button type="button" id="dmod-cancel" class="modal-btn btn-cancel">Cancel</button>
                     <button type="button" id="dmod-save" class="modal-btn btn-save"><span>Save Dealer</span></button>
@@ -1098,9 +1119,14 @@
 
     <!-- Supply Grain to Dealer Modal -->
     <div id="supply-modal-overlay" class="modal-overlay hidden">
-        <div class="modal-card" style="max-width: 460px;">
+        <div class="modal-card" style="max-width: 480px;">
+            <div class="modal-tricolor-strip"></div>
             <div class="modal-header">
                 <div class="modal-header-text">
+                    <div class="modal-badge-row">
+                        <span class="gov-badge-pill">FCI SUPPLY</span>
+                        <span class="modal-meta-tag">Govt → Dealer Allocation</span>
+                    </div>
                     <h3 id="smod-title">Supply Grain to Dealer</h3>
                     <p class="modal-subtitle" id="smod-subtitle">Allocate FCI grain to dealer reserve.</p>
                 </div>
@@ -1109,22 +1135,29 @@
             <div class="modal-body">
                 <div class="form-section">
                     <input type="hidden" id="smod-shop-id">
-                    <div class="input-group" style="margin-bottom: 12px;">
-                        <label for="smod-kg-input">Quantity to Supply (KG) <span class="req">*</span></label>
-                        <input type="number" id="smod-kg-input" min="1" step="1" value="100">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 12px;">
-                        <label for="smod-challan-input">FCI Challan / Truck No.</label>
-                        <input type="text" id="smod-challan-input" value="FCI-TRK-2026" placeholder="e.g. FCI-CH-104">
-                    </div>
-                    <div class="input-group">
-                        <label for="smod-note-input">Notes</label>
-                        <input type="text" id="smod-note-input" value="Govt PDS Supply" placeholder="e.g. Monthly Allocation">
+                    <div class="form-grid-2">
+                        <div class="input-group full-width">
+                            <label for="smod-kg-input">Quantity to Supply <span class="req">*</span></label>
+                            <div class="input-with-suffix">
+                                <input type="number" id="smod-kg-input" min="1" step="1" value="100">
+                                <span class="input-suffix">KG</span>
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label for="smod-challan-input">FCI Challan / Truck No.</label>
+                            <input type="text" id="smod-challan-input" value="FCI-TRK-2026" placeholder="e.g. FCI-CH-104">
+                        </div>
+                        <div class="input-group">
+                            <label for="smod-note-input">Allocation Note</label>
+                            <input type="text" id="smod-note-input" value="Govt PDS Supply" placeholder="e.g. Monthly Quota">
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <div class="modal-footer-hint">Updates Dealer &amp; Admin Ledger</div>
+                <div class="modal-footer-hint">
+                    <span class="lock-icon">✓</span> Updates Dealer Reserve Immediately
+                </div>
                 <div class="modal-footer-actions">
                     <button type="button" id="smod-cancel" class="modal-btn btn-cancel">Cancel</button>
                     <button type="button" id="smod-save" class="modal-btn btn-save"><span>Supply Grain</span></button>
@@ -1133,7 +1166,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v8"></script>
+        <script src="/static/admin.js?v=20261206_v9"></script>
 </body>
 
 </html>

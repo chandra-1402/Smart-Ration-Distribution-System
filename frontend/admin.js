@@ -499,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('dmod-name').value = dealer ? dealer.name : '';
         document.getElementById('dmod-email').value = dealer ? dealer.email : '';
         document.getElementById('dmod-password').value = '';
-        document.getElementById('dmod-password').placeholder = dealer ? 'Leave blank to keep existing password' : 'Enter portal password';
+        document.getElementById('dmod-password').placeholder = dealer ? 'Leave blank to keep current' : 'Enter password';
         document.getElementById('dmod-pass-req').style.display = dealer ? 'none' : 'inline';
         document.getElementById('dmod-phone').value = dealer ? (dealer.phone || '') : '';
         document.getElementById('dmod-machine-id').value = dealer ? (dealer.machine_id || 'ESP32_01') : 'ESP32_01';
@@ -674,22 +674,28 @@ document.addEventListener('DOMContentLoaded', () => {
                     dealers.forEach(dl => {
                         const tr = document.createElement('tr');
                         const stClass = dl.status === 'Active' ? 'tier-BPL' : 'tier-AAY';
+                        const fillPct = dl.supplied_kg > 0 ? Math.min(100, Math.round((dl.filled_kg / dl.supplied_kg) * 100)) : 0;
                         tr.innerHTML = `
                             <td>
-                                <strong>${dl.shop_id}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div>
+                                <span class="dealer-shop-chip">${dl.shop_id}</span>
+                                <div class="dealer-machine-sub">${dl.machine_id || 'ESP32_01'}</div>
                             </td>
                             <td>
-                                <strong>${dl.name}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.phone || dl.email}</div>
+                                <strong style="color:#0f172a;">${dl.name}</strong>
+                                <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${dl.phone || dl.email}${dl.address ? ' • ' + dl.address : ''}</div>
                             </td>
-                            <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
-                            <td style="color:#ea580c; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
-                            <td style="color:#2563eb; font-weight:700;">${dl.reserve_kg.toFixed(2)} KG</td>
+                            <td style="font-weight:700; font-variant-numeric:tabular-nums;">${dl.supplied_kg.toFixed(2)} KG</td>
+                            <td>
+                                <div class="dealer-fill-wrap">
+                                    <span style="color:#ea580c; font-weight:700; font-variant-numeric:tabular-nums;">${dl.filled_kg.toFixed(2)} KG</span>
+                                    <div class="dealer-mini-track" title="${fillPct}% poured into hopper"><div class="dealer-mini-fill" style="width:${fillPct}%"></div></div>
+                                </div>
+                            </td>
+                            <td style="color:#2563eb; font-weight:700; font-variant-numeric:tabular-nums;">${dl.reserve_kg.toFixed(2)} KG</td>
                             <td><span class="card-tier-badge ${stClass}">${dl.status}</span></td>
                             <td>
                                 <div class="row-actions">
-                                    <button type="button" class="tbl-btn edit quick-supply-btn" data-id="${dl.id}">+ Supply</button>
+                                    <button type="button" class="tbl-btn supply quick-supply-btn" data-id="${dl.id}">+ Supply</button>
                                     <button type="button" class="tbl-btn edit edit-dealer-btn" data-id="${dl.id}">Edit</button>
                                     <button type="button" class="tbl-btn del del-dealer-btn" data-id="${dl.id}" data-shop="${dl.shop_id}">Delete</button>
                                 </div>

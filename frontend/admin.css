@@ -1484,3 +1484,64 @@ body {
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* Dealer Management & Modal Polish */
+.modal-tricolor-strip {
+    height: 4px;
+    width: 100%;
+    background: linear-gradient(90deg, #ff9933 0%, #f8fafc 50%, #138808 100%);
+    flex-shrink: 0;
+}
+
+.dealer-shop-chip {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.3px;
+}
+
+.dealer-machine-sub {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 4px;
+    font-weight: 500;
+}
+
+.dealer-fill-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 96px;
+}
+
+.dealer-mini-track {
+    width: 100%;
+    height: 5px;
+    background: #f1f5f9;
+    border-radius: 99px;
+    overflow: hidden;
+}
+
+.dealer-mini-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #f97316, #ea580c);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+}
+
+.tbl-btn.supply {
+    background: #ecfdf5;
+    color: #047857;
+    border-color: #a7f3d0;
+}
+
+.tbl-btn.supply:hover {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+}
