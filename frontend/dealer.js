@@ -65,9 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             document.getElementById('d-shop-tag').textContent = d.dealer_shop_id;
             document.getElementById('d-dealer-name').textContent = d.dealer_name;
-            document.getElementById('d-reserve-kg').textContent = `${d.dealer_reserve_kg.toFixed(2)} KG`;
-            document.getElementById('d-hopper-kg').textContent = `${d.hopper_stock_kg.toFixed(1)} / ${d.machine_capacity_kg.toFixed(0)} KG`;
-            document.getElementById('d-output-kg').textContent = `${d.total_dispensed_kg.toFixed(2)} KG`;
             document.getElementById('d-space-note').textContent = `Available hopper space: ${d.free_space_kg.toFixed(2)} KG`;
 
             const lowBanner = document.getElementById('d-low-alert');
