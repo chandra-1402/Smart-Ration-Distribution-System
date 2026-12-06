@@ -18,7 +18,7 @@
 
 body {
     font-family: 'Inter', sans-serif;
-    background: linear-gradient(135deg, #14532d 0%, #15803d 55%, #166534 100%);
+    background: #ffffff;
     color: var(--text);
     min-height: 100vh;
     display: flex;
@@ -35,11 +35,11 @@ body {
 }
 
 .card {
-    background: rgba(255, 255, 255, 0.98);
+    background: #ffffff;
     border-radius: 20px;
     padding: 34px 32px;
-    box-shadow: 0 24px 50px rgba(10, 40, 22, 0.35);
-    border: 1px solid #ffffff;
+    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.10);
+    border: 1.5px solid var(--border);
     position: relative;
     overflow: hidden;
     text-align: center;
@@ -49,7 +49,7 @@ body {
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 6px;
-    background: linear-gradient(90deg, var(--yellow), var(--green));
+    background: linear-gradient(90deg, var(--yellow) 0%, var(--green) 100%);
 }
 
 .gov-badge {
@@ -57,9 +57,9 @@ body {
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 1.5px;
-    color: var(--navy);
-    background: var(--green-soft);
-    border: 1px solid #86efac;
+    color: #713f12;
+    background: var(--yellow-soft);
+    border: 1px solid #fde047;
     padding: 4px 12px;
     border-radius: 999px;
     margin-bottom: 12px;
@@ -213,8 +213,8 @@ h1 {
 .mini-stat strong { font-size: 15px; font-weight: 800; }
 
 .hopper-box {
-    background: #f6faf7;
-    border: 1.5px solid var(--border);
+    background: #fefce8;
+    border: 1.5px solid #fde047;
     border-radius: 16px;
     padding: 20px;
 }
