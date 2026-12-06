@@ -620,6 +620,13 @@ document.addEventListener('DOMContentLoaded', () => {
     bindPillGroup('ann-cat-pills', 'ann-cat');
     const setBenCard = bindPillGroup('ben-card-pills', 'mod-ben-card');
 
+    ['dealer-status-pills', 'dealer-stock-pills'].forEach(gid => {
+        const inputId = gid === 'dealer-status-pills' ? 'dealer-filter-status' : 'dealer-filter-stock';
+        bindPillGroup(gid, inputId);
+        const grp = document.getElementById(gid);
+        if (grp) grp.querySelectorAll('.pill-choice-btn').forEach(b => b.addEventListener('click', () => renderDealersTable()));
+    });
+
     function bindStatusToggle(groupId, inputId) {
         const group = document.getElementById(groupId);
         const input = document.getElementById(inputId);

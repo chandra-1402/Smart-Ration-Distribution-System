@@ -416,20 +416,25 @@
                 </div>
 
                 <!-- Search & Filter Toolbar for Large Dealer Scale -->
-                <div class="filter-toolbar" style="grid-template-columns: 2fr 1fr 1fr;">
+                <div class="filter-toolbar" style="grid-template-columns: 1.5fr auto auto; align-items: center;">
                     <input type="text" id="dealer-search-input" class="filter-search"
-                        placeholder="Search by Shop ID, Dealer Name, Machine ID, Phone, or Ward...">
-                    <select id="dealer-filter-status" class="filter-select">
-                        <option value="ALL">All Account Status</option>
-                        <option value="Active">Active Only</option>
-                        <option value="Suspended">Suspended Only</option>
-                    </select>
-                    <select id="dealer-filter-stock" class="filter-select">
-                        <option value="ALL">All Reserve Levels</option>
-                        <option value="LOW">Low Reserve (≤ 10 KG)</option>
-                        <option value="EMPTY">Empty Reserve (0 KG)</option>
-                        <option value="STOCKED">Stocked (&gt; 10 KG)</option>
-                    </select>
+                        placeholder="Search Shop ID, Dealer Name, Machine ID, Phone, or Ward...">
+                    <div>
+                        <input type="hidden" id="dealer-filter-status" value="ALL">
+                        <div class="pill-choice-group" id="dealer-status-pills">
+                            <button type="button" class="pill-choice-btn selected" data-val="ALL">All Status</button>
+                            <button type="button" class="pill-choice-btn" data-val="Active">Active</button>
+                            <button type="button" class="pill-choice-btn" data-val="Suspended" data-tone="alert">Suspended</button>
+                        </div>
+                    </div>
+                    <div>
+                        <input type="hidden" id="dealer-filter-stock" value="ALL">
+                        <div class="pill-choice-group" id="dealer-stock-pills">
+                            <button type="button" class="pill-choice-btn selected" data-val="ALL">All Stock</button>
+                            <button type="button" class="pill-choice-btn" data-val="LOW" data-tone="yellow">Low (≤10 KG)</button>
+                            <button type="button" class="pill-choice-btn" data-val="EMPTY" data-tone="alert">Empty</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="table-container">
@@ -1214,7 +1219,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v11"></script>
+        <script src="/static/admin.js?v=20261206_v12"></script>
 </body>
 
 </html>
