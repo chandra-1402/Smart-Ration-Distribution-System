@@ -22,6 +22,10 @@ os.makedirs(FACES_DIR, exist_ok=True)
 os.makedirs(AUDIT_DIR, exist_ok=True)
 
 RAW_DB_URL = os.getenv("DATABASE_URL", "").strip()
+if RAW_DB_URL.startswith("psql "):
+    RAW_DB_URL = RAW_DB_URL[5:].strip()
+RAW_DB_URL = RAW_DB_URL.strip("'\"").strip()
+
 if RAW_DB_URL:
     if RAW_DB_URL.startswith("postgres://"):
         DATABASE_URL = RAW_DB_URL.replace("postgres://", "postgresql://", 1)
@@ -37,7 +41,13 @@ IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 if IS_SQLITE:
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_recycle=240,
+        pool_size=5,
+        max_overflow=10
+    )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
