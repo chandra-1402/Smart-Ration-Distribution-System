@@ -117,22 +117,6 @@ body {
     box-shadow: 0 0 8px #4ade80;
 }
 
-.kiosk-portal-btn {
-    background: #ffffff;
-    color: var(--primary-hover);
-    text-decoration: none;
-    font-size: 12.5px;
-    font-weight: 700;
-    padding: 7px 14px;
-    border-radius: 9px;
-    border: 1.5px solid var(--yellow);
-    transition: background 0.15s;
-}
-
-.kiosk-portal-btn:hover {
-    background: var(--yellow-soft);
-}
-
 #app {
     flex: 1;
     width: 100%;
