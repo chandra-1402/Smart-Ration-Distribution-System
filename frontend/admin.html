@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v3">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v5">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -41,12 +41,13 @@
                 <a href="#" data-target="dashboard" class="nav-item active">Dashboard</a>
                 <a href="#" data-target="beneficiaries" class="nav-item">Beneficiaries</a>
                 <a href="#" data-target="notices" class="nav-item">Bulk Quota &amp; Notices</a>
-                <a href="#" data-target="stock" class="nav-item">Stock &amp; Inventory</a>
+                <a href="#" data-target="stock" class="nav-item">Stock &amp; Dealer Audit</a>
                 <a href="#" data-target="transactions" class="nav-item">Transactions</a>
                 <a href="#" data-target="security" class="nav-item">Security &amp; Audit</a>
                 <a href="#" data-target="reports" class="nav-item">Reports</a>
                 <a href="#" data-target="machine" class="nav-item">Machine Control</a>
                 <a href="#" data-target="diagnostics" class="nav-item">Diagnostics</a>
+                <a href="/dealer" target="_blank" class="nav-item" style="color: #fb923c;">Dealer Portal ↗</a>
                 <a href="/portal" target="_blank" class="nav-item" style="color: #93c5fd;">Citizen Portal ↗</a>
                 <a href="#" id="logout-btn" class="nav-item logout">Logout</a>
             </nav>
@@ -58,7 +59,8 @@
                 <div class="header-row">
                     <h2>Government Command Dashboard</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn" style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
+                        <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn"
+                            style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
                     </div>
                 </div>
 
@@ -76,7 +78,7 @@
                         <div class="stat-value" id="stat-dispensed">- KG</div>
                     </div>
                     <div class="stat-card">
-                        <h3>SILO STOCK LEFT</h3>
+                        <h3>RATION STOCK LEFT</h3>
                         <div class="stat-value" id="stat-stock">- KG</div>
                     </div>
                     <div class="stat-card">
@@ -102,9 +104,12 @@
                             <div id="ana-bar-none" class="stacked-seg seg-amber" style="width: 0%"></div>
                         </div>
                         <div class="analytics-legend">
-                            <span><i class="dot-ind seg-green"></i> Fully Collected: <strong id="ana-cnt-full">0</strong></span>
-                            <span><i class="dot-ind seg-blue"></i> Partially Taken: <strong id="ana-cnt-partial">0</strong></span>
-                            <span><i class="dot-ind seg-amber"></i> Not Taken Yet: <strong id="ana-cnt-none">0</strong></span>
+                            <span><i class="dot-ind seg-green"></i> Fully Collected: <strong
+                                    id="ana-cnt-full">0</strong></span>
+                            <span><i class="dot-ind seg-blue"></i> Partially Taken: <strong
+                                    id="ana-cnt-partial">0</strong></span>
+                            <span><i class="dot-ind seg-amber"></i> Not Taken Yet: <strong
+                                    id="ana-cnt-none">0</strong></span>
                         </div>
                     </div>
 
@@ -116,17 +121,23 @@
                         <div class="mini-bars">
                             <div class="mini-bar-row">
                                 <span>Collected</span>
-                                <div class="mini-track"><div id="ana-fill-collected" class="mini-fill seg-green" style="width: 0%"></div></div>
+                                <div class="mini-track">
+                                    <div id="ana-fill-collected" class="mini-fill seg-green" style="width: 0%"></div>
+                                </div>
                                 <strong id="ana-val-collected">0.00 KG</strong>
                             </div>
                             <div class="mini-bar-row">
                                 <span>Remaining</span>
-                                <div class="mini-track"><div id="ana-fill-remaining" class="mini-fill seg-blue" style="width: 0%"></div></div>
+                                <div class="mini-track">
+                                    <div id="ana-fill-remaining" class="mini-fill seg-blue" style="width: 0%"></div>
+                                </div>
                                 <strong id="ana-val-remaining">0.00 KG</strong>
                             </div>
                             <div class="mini-bar-row">
                                 <span>Carry-Over</span>
-                                <div class="mini-track"><div id="ana-fill-carry" class="mini-fill seg-amber" style="width: 0%"></div></div>
+                                <div class="mini-track">
+                                    <div id="ana-fill-carry" class="mini-fill seg-amber" style="width: 0%"></div>
+                                </div>
                                 <strong id="ana-val-carry">0.00 KG</strong>
                             </div>
                         </div>
@@ -161,15 +172,18 @@
                 <div class="header-row">
                     <h2>Beneficiaries &amp; Households</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button id="open-bulk-from-ben-btn" class="primary-btn small-btn" style="background-color: #2563eb;">📢 Grant Bonus / Update All</button>
-                        <button id="rollover-month-btn" class="primary-btn small-btn" style="background-color: var(--saffron);">↻ Next Month Rollover</button>
+                        <button id="open-bulk-from-ben-btn" class="primary-btn small-btn"
+                            style="background-color: #2563eb;">📢 Grant Bonus / Update All</button>
+                        <button id="rollover-month-btn" class="primary-btn small-btn"
+                            style="background-color: var(--saffron);">↻ Next Month Rollover</button>
                         <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
                     </div>
                 </div>
 
                 <!-- Search & Filter Bar -->
                 <div class="filter-toolbar">
-                    <input type="text" id="ben-search-input" class="filter-search" placeholder="Search by Ration ID, Name, Phone, or Family Member...">
+                    <input type="text" id="ben-search-input" class="filter-search"
+                        placeholder="Search by Ration ID, Name, Phone, or Family Member...">
                     <select id="ben-filter-cat" class="filter-select">
                         <option value="ALL">All Card Types</option>
                         <option value="AAY">AAY (Antyodaya)</option>
@@ -224,7 +238,8 @@
                     <!-- Bulk Quota Update Panel -->
                     <div class="panel-card">
                         <h3>📢 Bulk Quota / Bonus Grant</h3>
-                        <p class="panel-sub">Update monthly quotas or grant special bonus grain across beneficiaries. Automatically updates every Citizen Portal dashboard.</p>
+                        <p class="panel-sub">Update monthly quotas or grant special bonus grain across beneficiaries.
+                            Automatically updates every Citizen Portal dashboard.</p>
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="bulk-action">Action Type</label>
@@ -254,21 +269,25 @@
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="bulk-reason">Scheme / Reason Label</label>
-                            <input type="text" id="bulk-reason" value="Festival Special Relief Bonus" placeholder="e.g. Diwali Bonus / Flood Relief">
+                            <input type="text" id="bulk-reason" value="Festival Special Relief Bonus"
+                                placeholder="e.g. Diwali Bonus / Flood Relief">
                         </div>
 
-                        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:16px; cursor:pointer;">
+                        <label
+                            style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:16px; cursor:pointer;">
                             <input type="checkbox" id="bulk-announce-check" checked>
                             Automatically publish banner notice to Citizen Portal (/portal)
                         </label>
 
-                        <button type="button" id="apply-bulk-btn" class="primary-btn small-btn" style="width: 100%;">Apply Bulk Quota Update</button>
+                        <button type="button" id="apply-bulk-btn" class="primary-btn small-btn"
+                            style="width: 100%;">Apply Bulk Quota Update</button>
                     </div>
 
                     <!-- Custom Govt Announcement Publisher -->
                     <div class="panel-card">
                         <h3>📣 Publish Citizen Portal Notice</h3>
-                        <p class="panel-sub">Broadcast announcements, schedule updates, or scheme alerts visible directly to citizens on `/portal`.</p>
+                        <p class="panel-sub">Broadcast announcements, schedule updates, or scheme alerts visible
+                            directly to citizens on `/portal`.</p>
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="ann-title">Notice Title</label>
@@ -298,10 +317,13 @@
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="ann-message">Announcement Message</label>
-                            <textarea id="ann-message" rows="3" placeholder="Write the full message for beneficiaries..." style="padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-family:inherit;"></textarea>
+                            <textarea id="ann-message" rows="3"
+                                placeholder="Write the full message for beneficiaries..."
+                                style="padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-family:inherit;"></textarea>
                         </div>
 
-                        <button type="button" id="publish-ann-btn" class="primary-btn small-btn" style="width: 100%; background: var(--green);">Publish Announcement</button>
+                        <button type="button" id="publish-ann-btn" class="primary-btn small-btn"
+                            style="width: 100%; background: var(--green);">Publish Announcement</button>
                     </div>
                 </div>
 
@@ -324,59 +346,181 @@
                 </div>
             </div>
 
-            <!-- Stock & Inventory View -->
+            <!-- Stock & Dealer Audit View -->
             <div id="view-stock" class="view">
                 <div class="header-row">
-                    <h2>Grain Silo Stock &amp; Anti-Leakage Audit</h2>
+                    <div>
+                        <h2>Supply Chain Reconciliation, Dealers &amp; Verification</h2>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="stock-dealer-custodian">Active Machine Custodian: Vikram Singh (FPS-JH-01)</p>
+                    </div>
+                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                        <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn" style="background: #1d4ed8;">+ Add Dealer</button>
+                        <a href="/dealer" target="_blank" class="primary-btn small-btn" style="background: #ea580c; text-decoration: none;">Open Dealer Portal ↗</a>
+                    </div>
+                </div>
+
+                <!-- 3-Way Supply Chain Match Banner -->
+                <div class="panel-card" style="margin-bottom: 24px;">
+                    <div class="analytics-head">
+                        <h3>🔍 Government Supply vs. Dealer Fill vs. Machine Output</h3>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <span id="stock-hopper-pill" class="chip-pill" style="background:#f1f5f9; color:#334155;">🔒 Hopper Locked</span>
+                            <span id="stock-reconcile-badge" class="chip-pill" style="background: #dcfce7; color: #15803d;">Checking...</span>
+                        </div>
+                    </div>
+                    <div class="stock-hero" style="margin-bottom: 14px;">
+                        <div>
+                            <span style="font-size:12px; color:var(--text-muted); font-weight:700;">LIVE MACHINE CONTAINER</span>
+                            <div class="stock-big-val" id="stock-current-kg">0.00 / 50.00 KG</div>
+                        </div>
+                        <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
+                    </div>
+                    <div class="stacked-bar-track" style="height: 16px; margin-bottom: 16px;">
+                        <div id="stock-gauge-fill" class="stacked-seg seg-green" style="width: 100%"></div>
+                    </div>
+                    <div class="stock-metrics-grid" style="grid-template-columns: repeat(5, 1fr);">
+                        <div><span>Govt Supplied Total</span><strong id="stock-govt-issued-kg">0.00 KG</strong></div>
+                        <div><span>Dealer Reserves Left</span><strong id="stock-reserve-kg" style="color:#2563eb;">0.00 KG</strong></div>
+                        <div><span>In Machine Hopper</span><strong id="stock-in-machine-kg">0.00 KG</strong></div>
+                        <div><span>Machine Output</span><strong id="stock-dispensed-kg" style="color:#15803d;">0.00 KG</strong></div>
+                        <div><span>Leakage / Variance</span><strong id="stock-variance-kg">0.00 KG</strong></div>
+                    </div>
+                </div>
+
+                <!-- Linked Dealer Directory & Stock Accountability -->
+                <div class="panel-card" style="margin-bottom: 24px;">
+                    <div class="analytics-head" style="margin-bottom: 10px;">
+                        <div>
+                            <h3>🏪 Registered Dealers &amp; Linked Grain Ledger</h3>
+                            <p style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Each dealer's Govt Supply, Hopper Pour-In total, and remaining Reserve are linked with the Dealer Portal &amp; Machine Hopper.</p>
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Shop &amp; Machine ID</th>
+                                    <th>Dealer Details</th>
+                                    <th>Govt Supplied</th>
+                                    <th>Filled in Hopper</th>
+                                    <th>Reserve Left</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dealers-ledger-list"></tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <div class="two-col-grid">
+                    <!-- Issue Stock to Dealer -->
                     <div class="panel-card">
-                        <h3>⚖️ Live Machine Hopper Balance</h3>
-                        <div class="stock-hero">
-                            <div class="stock-big-val" id="stock-current-kg">0.00 KG</div>
-                            <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
+                        <h3>🚚 Supply Government Grain to Dealer</h3>
+                        <p class="panel-sub">Select a registered Dealer to supply FCI stock to their Shop Reserve. They fill batches from that reserve into the machine hopper.</p>
+                        <div class="input-group" style="margin-bottom: 12px;">
+                            <label for="issue-dealer-select">Select Target Dealer</label>
+                            <select id="issue-dealer-select"></select>
                         </div>
-                        <div class="stacked-bar-track" style="height: 16px; margin: 16px 0;">
-                            <div id="stock-gauge-fill" class="stacked-seg seg-green" style="width: 100%"></div>
-                        </div>
-                        <div class="stock-metrics-grid">
-                            <div><span>Total Loaded</span><strong id="stock-loaded-kg">0.00 KG</strong></div>
-                            <div><span>Machine Dispensed</span><strong id="stock-dispensed-kg">0.00 KG</strong></div>
-                            <div><span>Expected Balance</span><strong id="stock-expected-kg">0.00 KG</strong></div>
-                            <div><span>Variance</span><strong id="stock-variance-kg">0.00 KG</strong></div>
-                        </div>
-                    </div>
-
-                    <div class="panel-card">
-                        <h3>📦 Log FCI / Godown Stock Refill</h3>
-                        <p class="panel-sub">Add physical grain loaded into the dispenser silo. Dispensing automatically deducts from this inventory.</p>
-                        <div class="input-group" style="margin-bottom: 14px;">
-                            <label for="refill-kg-input">Quantity Added (KG)</label>
-                            <input type="number" id="refill-kg-input" step="0.5" min="0.5" value="50.0">
+                        <div class="form-grid-2" style="margin-bottom: 12px;">
+                            <div class="input-group">
+                                <label for="issue-kg-input">Stock Supplied (KG)</label>
+                                <input type="number" id="issue-kg-input" step="1" min="1" value="100.0">
+                            </div>
+                            <div class="input-group">
+                                <label for="issue-challan-input">FCI Challan / Truck No.</label>
+                                <input type="text" id="issue-challan-input" value="FCI-TRK-2026" placeholder="e.g. FCI-CH-104">
+                            </div>
                         </div>
                         <div class="input-group" style="margin-bottom: 16px;">
-                            <label for="refill-note-input">Challan / Godown Note</label>
-                            <input type="text" id="refill-note-input" value="FCI Godown Dispatch" placeholder="e.g. Batch #204 - 50 KG Rice">
+                            <label for="issue-note-input">Allocation Notes</label>
+                            <input type="text" id="issue-note-input" value="Monthly PDS Allocation to Dealer" placeholder="e.g. December Grain Dispatch">
                         </div>
-                        <button type="button" id="submit-refill-btn" class="primary-btn small-btn" style="width: 100%;">+ Log Stock Refill</button>
+                        <button type="button" id="submit-issue-btn" class="primary-btn small-btn" style="width: 100%;">🚚 Supply Stock to Selected Dealer</button>
+                    </div>
+
+                    <!-- Machine Capacity & Alert Config -->
+                    <div class="panel-card">
+                        <h3>⚙️ Container Capacity &amp; Dealer Alert Settings</h3>
+                        <p class="panel-sub">Set physical machine hopper capacity and low-stock threshold that alerts the responsible Dealer.</p>
+                        <div class="form-grid-2" style="margin-bottom: 14px;">
+                            <div class="input-group">
+                                <label for="cfg-cap-input">Machine Capacity (KG)</label>
+                                <input type="number" id="cfg-cap-input" step="1" min="1" value="50">
+                            </div>
+                            <div class="input-group">
+                                <label for="cfg-thresh-input">Low-Stock Alert Threshold (KG)</label>
+                                <input type="number" id="cfg-thresh-input" step="0.5" min="0" value="10">
+                            </div>
+                            <div class="input-group">
+                                <label for="cfg-dealer-name">Active Custodian Name</label>
+                                <input type="text" id="cfg-dealer-name" value="Vikram Singh" readonly style="background:#f8fafc; color:#64748b;">
+                            </div>
+                            <div class="input-group">
+                                <label for="cfg-shop-id">Active Shop ID</label>
+                                <input type="text" id="cfg-shop-id" value="FPS-JH-01" readonly style="background:#f8fafc; color:#64748b;">
+                            </div>
+                        </div>
+                        <button type="button" id="save-stock-cfg-btn" class="primary-btn small-btn" style="width: 100%; background: #334155;">Save Hopper Capacity Settings</button>
                     </div>
                 </div>
 
+                <!-- Government Supply Dispatch History (Govt -> Dealer) -->
                 <div class="panel-card" style="margin-top: 24px;">
-                    <h3>Stock Refill History</h3>
+                    <h3>🏛️ Government Supply History (Govt → Dealer Dispatch Log)</h3>
                     <div class="table-container" style="margin-top: 12px;">
                         <table class="data-table">
                             <thead>
                                 <tr>
                                     <th>Date &amp; Time</th>
-                                    <th>Added</th>
-                                    <th>Previous Stock</th>
-                                    <th>New Stock</th>
-                                    <th>Challan / Note</th>
+                                    <th>Challan No.</th>
+                                    <th>Dealer Supplied To</th>
+                                    <th>Supplied KG</th>
+                                    <th>Allocation Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="govt-issues-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Dealer Container Refill Verification Table -->
+                <div class="panel-card" style="margin-top: 24px;">
+                    <h3>📦 Dealer Container Refill Audit (Admin Verification)</h3>
+                    <div class="table-container" style="margin-top: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Dealer</th>
+                                    <th>Poured</th>
+                                    <th>Container</th>
+                                    <th>Note</th>
+                                    <th>Status</th>
+                                    <th>Verify Action</th>
                                 </tr>
                             </thead>
                             <tbody id="stock-refills-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Dealer Maintenance Actions Verification Table -->
+                <div class="panel-card" style="margin-top: 24px;">
+                    <h3>🔧 Dealer Physical Machine Actions</h3>
+                    <div class="table-container" style="margin-top: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Dealer</th>
+                                    <th>Action Type</th>
+                                    <th>Details</th>
+                                    <th>Status</th>
+                                    <th>Verify Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dealer-actions-list"></tbody>
                         </table>
                     </div>
                 </div>
@@ -498,8 +642,10 @@
                     </div>
 
                     <div class="machine-controls-bar">
-                        <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn" style="background: #2563eb;">⚙️ Switch to Simulation Mode</button>
-                        <button type="button" id="mach-abort-btn" class="primary-btn small-btn" style="background: #ea580c;">🛑 Emergency Stop Dispense</button>
+                        <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn"
+                            style="background: #2563eb;">⚙️ Switch to Simulation Mode</button>
+                        <button type="button" id="mach-abort-btn" class="primary-btn small-btn"
+                            style="background: #ea580c;">🛑 Emergency Stop Dispense</button>
                     </div>
 
                     <div class="components-grid">
@@ -747,7 +893,8 @@
                             <span class="section-icon">⚖️</span>
                             <h4>Entitlement, Bonus &amp; Foodgrain Quota</h4>
                         </div>
-                        <button type="button" id="mod-auto-quota-btn" class="mini-action-btn">⚡ Auto: 5 KG × Members</button>
+                        <button type="button" id="mod-auto-quota-btn" class="mini-action-btn">⚡ Auto: 5 KG ×
+                            Members</button>
                     </div>
 
                     <div class="form-grid-3">
@@ -805,9 +952,12 @@
                             <span class="section-icon">👨‍👩‍👧‍👦</span>
                             <h4>Registered Family Members</h4>
                         </div>
-                        <button type="button" id="mod-add-member-btn" class="mini-action-btn">+ Add Family Member</button>
+                        <button type="button" id="mod-add-member-btn" class="mini-action-btn">+ Add Family
+                            Member</button>
                     </div>
-                    <p style="font-size: 12px; color: #64748b; margin-bottom: 10px;">Members listed here appear on the Citizen Portal. Uploading a member's face photo lets them collect ration for this family at the kiosk.</p>
+                    <p style="font-size: 12px; color: #64748b; margin-bottom: 10px;">Members listed here appear on the
+                        Citizen Portal. Uploading a member's face photo lets them collect ration for this family at the
+                        kiosk.</p>
                     <div id="mod-members-list" class="members-editor-list"></div>
                 </div>
 
@@ -902,7 +1052,80 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v3"></script>
+    <!-- Add / Edit Dealer Modal -->
+    <div id="dealer-modal-overlay" class="modal-overlay hidden">
+        <div class="modal-card" style="max-width: 620px;">
+            <div class="modal-header">
+                <div class="modal-header-text">
+                    <div class="modal-badge-row">
+                        <span class="gov-badge-pill">FPS DEALER</span>
+                        <span class="modal-meta-tag">Linked Machine Custodian</span>
+                    </div>
+                    <h3 id="dmod-title">Register New Dealer</h3>
+                    <p class="modal-subtitle">Create or edit dealer profile, portal credentials, and assigned machine shop ID.</p>
+                </div>
+                <button type="button" id="dmod-close" class="modal-close-icon" title="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-section">
+                    <div class="section-header">
+                        <span class="section-icon">🏪</span>
+                        <h4>Dealer Identity &amp; Portal Credentials</h4>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="input-group">
+                            <label for="dmod-shop-id">Shop ID (Dealer Login ID) <span class="req">*</span></label>
+                            <input type="text" id="dmod-shop-id" placeholder="e.g. FPS-JH-02">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-name">Dealer Full Name <span class="req">*</span></label>
+                            <input type="text" id="dmod-name" placeholder="e.g. Ramesh Kumar">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-email">Dealer Email <span class="req">*</span></label>
+                            <input type="email" id="dmod-email" placeholder="e.g. ramesh@smartration.gov">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-password">Portal Password <span class="req" id="dmod-pass-req">*</span></label>
+                            <input type="password" id="dmod-password" placeholder="Enter password">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-phone">Contact Phone</label>
+                            <input type="text" id="dmod-phone" placeholder="e.g. 9876543210">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-machine-id">Assigned Machine ID</label>
+                            <input type="text" id="dmod-machine-id" value="ESP32_01" placeholder="e.g. ESP32_01">
+                        </div>
+                        <div class="input-group" style="grid-column: span 2;">
+                            <label for="dmod-address">FPS Shop Address / Ward</label>
+                            <input type="text" id="dmod-address" placeholder="e.g. Ward 7, Ranchi Main Road">
+                        </div>
+                        <div class="input-group">
+                            <label for="dmod-status">Account Status</label>
+                            <select id="dmod-status">
+                                <option value="Active">Active</option>
+                                <option value="Suspended">Suspended</option>
+                            </select>
+                        </div>
+                        <div class="input-group" id="dmod-supply-group">
+                            <label for="dmod-initial-supply">Initial Govt Supply (KG)</label>
+                            <input type="number" id="dmod-initial-supply" min="0" step="1" value="0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div class="modal-footer-hint">Linked to Dealer Portal &amp; Grain Ledger</div>
+                <div class="modal-footer-actions">
+                    <button type="button" id="dmod-cancel" class="modal-btn btn-cancel">Cancel</button>
+                    <button type="button" id="dmod-save" class="modal-btn btn-save"><span>Save Dealer</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <script src="/static/admin.js?v=20261206_v6"></script>
 </body>
 
 </html>

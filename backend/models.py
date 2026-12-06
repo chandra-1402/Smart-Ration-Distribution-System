@@ -145,12 +145,33 @@ class MachineSettings(Base):
     hardware_mode = Column(Boolean, default=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+class Dealer(Base):
+    __tablename__ = "dealers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    shop_id = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    email = Column(String, unique=True, index=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    phone = Column(String, nullable=True)
+    address = Column(String, nullable=True)
+    machine_id = Column(String, default="ESP32_01")
+    supplied_kg = Column(Float, default=0.0)
+    filled_kg = Column(Float, default=0.0)
+    status = Column(String, default="Active")  # Active, Suspended
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    @property
+    def reserve_kg(self):
+        return round(max(0.0, (self.supplied_kg or 0.0) - (self.filled_kg or 0.0)), 3)
+
 class GovtStockIssue(Base):
     __tablename__ = "govt_stock_issues"
 
     id = Column(Integer, primary_key=True, index=True)
     issued_kg = Column(Float, nullable=False)
     dealer_shop_id = Column(String, default="FPS-JH-01")
+    dealer_name = Column(String, default="Vikram Singh")
     challan_no = Column(String, nullable=True)
     notes = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

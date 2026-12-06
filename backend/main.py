@@ -114,6 +114,10 @@ def ensure_schema_migrations():
             if col_name not in sr_cols:
                 conn.execute(text(f"ALTER TABLE stock_refills ADD COLUMN {col_name} {col_def}"))
         conn.execute(text("UPDATE stock_refills SET verification_status = 'PENDING' WHERE verification_status IS NULL"))
+
+        gsi_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(govt_stock_issues)")).fetchall()]
+        if "dealer_name" not in gsi_cols:
+            conn.execute(text("ALTER TABLE govt_stock_issues ADD COLUMN dealer_name VARCHAR DEFAULT 'Vikram Singh'"))
         conn.commit()
 
 def get_machine_settings(db: Session) -> models.MachineSettings:
@@ -178,12 +182,42 @@ def deduct_hopper_stock(db: Session, dispensed_kg: float):
     create_dealer_alert_if_needed(db, settings)
 
 def ensure_default_dealer_account(db: Session):
-    """Ensure default Dealer login credentials exist in admins table with role='dealer'."""
+    """Ensure default Dealer login credentials and linked Dealer ledger record exist."""
     import bcrypt as _bcrypt
     dealer = db.query(models.Admin).filter(models.Admin.email == "dealer@smartration.gov").first()
     if not dealer:
         pw_hash = _bcrypt.hashpw("dealer123".encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
         db.add(models.Admin(email="dealer@smartration.gov", password_hash=pw_hash, role="dealer"))
+        db.commit()
+
+    settings = get_machine_settings(db)
+    if db.query(models.Dealer).count() == 0:
+        supplied = round(settings.govt_issued_total_kg or 100.0, 3)
+        reserve = round(settings.dealer_reserve_kg or 50.0, 3)
+        filled = round(max(0.0, supplied - reserve), 3)
+        shop_id = (settings.dealer_shop_id or "FPS-JH-01").strip().upper()
+        name = (settings.dealer_name or "Vikram Singh").strip()
+        pw_hash = _bcrypt.hashpw("dealer123".encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+        db.add(models.Dealer(
+            shop_id=shop_id,
+            name=name,
+            email="dealer@smartration.gov",
+            password_hash=pw_hash,
+            phone="9876543210",
+            address="Ward 4, Ranchi FPS Center",
+            machine_id="ESP32_01",
+            supplied_kg=supplied,
+            filled_kg=filled,
+            status="Active"
+        ))
+        if supplied > 0 and db.query(models.GovtStockIssue).count() == 0:
+            db.add(models.GovtStockIssue(
+                issued_kg=supplied,
+                dealer_shop_id=shop_id,
+                dealer_name=name,
+                challan_no="FCI-INIT-01",
+                notes="Initial Cycle Government Allocation"
+            ))
         db.commit()
 
 # Auto-sync schema & beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
@@ -1229,9 +1263,14 @@ def delete_announcement(id: int, db: Session = Depends(get_db)):
 class StockRefillRequest(BaseModel):
     added_kg: float
     supplier_note: Optional[str] = "Refill from Shop Reserve"
+    dealer_shop_id: Optional[str] = None
+
+class DealerHopperRequest(BaseModel):
+    dealer_shop_id: Optional[str] = None
 
 class GovtIssueStockRequest(BaseModel):
     issued_kg: float
+    dealer_shop_id: Optional[str] = None
     challan_no: Optional[str] = "FCI-CHALLAN-01"
     notes: Optional[str] = "Government FCI Dispatch"
 
@@ -1241,6 +1280,27 @@ class StockConfigRequest(BaseModel):
     dealer_name: Optional[str] = None
     dealer_shop_id: Optional[str] = None
 
+class DealerCreateRequest(BaseModel):
+    shop_id: str
+    name: str
+    email: str
+    password: str
+    phone: Optional[str] = ""
+    address: Optional[str] = ""
+    machine_id: Optional[str] = "ESP32_01"
+    supplied_kg: Optional[float] = 0.0
+    status: Optional[str] = "Active"
+
+class DealerUpdateRequest(BaseModel):
+    shop_id: Optional[str] = None
+    name: Optional[str] = None
+    email: Optional[str] = None
+    password: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    machine_id: Optional[str] = None
+    status: Optional[str] = None
+
 class VerifyDealerEntryRequest(BaseModel):
     decision: str  # VERIFIED or REJECTED / FLAGGED
     admin_notes: Optional[str] = None
@@ -1248,9 +1308,50 @@ class VerifyDealerEntryRequest(BaseModel):
 class DealerActionCreateRequest(BaseModel):
     action_type: str  # MAINTENANCE, TARE_CALIBRATION, CLEANING, ISSUE_REPORT
     description: str
+    dealer_shop_id: Optional[str] = None
 
-def _build_reconciliation_payload(db: Session) -> dict:
+def serialize_dealer(d: models.Dealer) -> dict:
+    return {
+        "id": d.id,
+        "shop_id": d.shop_id,
+        "name": d.name,
+        "email": d.email,
+        "phone": d.phone or "",
+        "address": d.address or "",
+        "machine_id": d.machine_id or "ESP32_01",
+        "supplied_kg": round(d.supplied_kg or 0.0, 3),
+        "filled_kg": round(d.filled_kg or 0.0, 3),
+        "reserve_kg": d.reserve_kg,
+        "status": d.status or "Active",
+        "created_at": d.created_at.isoformat() if d.created_at else None,
+    }
+
+def _sync_settings_from_dealers(db: Session, settings: models.MachineSettings):
+    """Keep global Govt Issued & Shop Reserve totals synchronized with all Dealer ledgers."""
+    dealers = db.query(models.Dealer).all()
+    if dealers:
+        settings.govt_issued_total_kg = round(sum(d.supplied_kg or 0.0 for d in dealers), 3)
+        settings.dealer_reserve_kg = round(sum(d.reserve_kg for d in dealers), 3)
+
+def _get_dealer_by_shop_or_default(db: Session, shop_id: Optional[str], settings: Optional[models.MachineSettings] = None) -> Optional[models.Dealer]:
+    """Resolve Dealer by explicit shop_id, active machine settings, or fallback to first dealer."""
+    ensure_default_dealer_account(db)
+    if shop_id and shop_id.strip():
+        dealer = db.query(models.Dealer).filter(func.upper(models.Dealer.shop_id) == shop_id.strip().upper()).first()
+        if dealer:
+            return dealer
+    if settings and settings.dealer_shop_id:
+        dealer = db.query(models.Dealer).filter(func.upper(models.Dealer.shop_id) == settings.dealer_shop_id.strip().upper()).first()
+        if dealer:
+            return dealer
+    return db.query(models.Dealer).order_by(models.Dealer.id.asc()).first()
+
+def _build_reconciliation_payload(db: Session, active_dealer: Optional[models.Dealer] = None) -> dict:
+    ensure_default_dealer_account(db)
     settings = get_machine_settings(db)
+    dealers = db.query(models.Dealer).order_by(models.Dealer.id.asc()).all()
+    _sync_settings_from_dealers(db, settings)
+
     cap = round(settings.machine_capacity_kg or 50.0, 3)
     hopper = round(settings.hopper_stock_kg or 0.0, 3)
     reserve = round(settings.dealer_reserve_kg or 0.0, 3)
@@ -1266,9 +1367,15 @@ def _build_reconciliation_payload(db: Session) -> dict:
     actions = db.query(models.DealerActionLog).order_by(models.DealerActionLog.created_at.desc()).all()
     notifications = db.query(models.DealerNotification).order_by(models.DealerNotification.created_at.desc()).limit(30).all()
 
+    dealer_ctx = active_dealer or _get_dealer_by_shop_or_default(db, None, settings)
+    dealer_name_map = {d.shop_id.upper(): d.name for d in dealers}
+
     return {
-        "dealer_name": settings.dealer_name or "Vikram Singh",
-        "dealer_shop_id": settings.dealer_shop_id or "FPS-JH-01",
+        "dealer_name": dealer_ctx.name if dealer_ctx else (settings.dealer_name or "Vikram Singh"),
+        "dealer_shop_id": dealer_ctx.shop_id if dealer_ctx else (settings.dealer_shop_id or "FPS-JH-01"),
+        "dealer_supplied_kg": round(dealer_ctx.supplied_kg or 0.0, 3) if dealer_ctx else govt_issued,
+        "dealer_filled_kg": round(dealer_ctx.filled_kg or 0.0, 3) if dealer_ctx else 0.0,
+        "active_dealer_reserve_kg": dealer_ctx.reserve_kg if dealer_ctx else reserve,
         "hopper_unlocked": bool(settings.hopper_unlocked),
         "machine_capacity_kg": cap,
         "hopper_stock_kg": hopper,
@@ -1284,10 +1391,12 @@ def _build_reconciliation_payload(db: Session) -> dict:
         "is_out_of_stock": hopper <= 0,
         "pending_refills_count": sum(1 for r in refills if (r.verification_status or "PENDING") == "PENDING"),
         "pending_actions_count": sum(1 for a in actions if (a.verification_status or "PENDING") == "PENDING"),
+        "dealers": [serialize_dealer(d) for d in dealers],
         "govt_issues": [{
             "id": g.id,
             "issued_kg": g.issued_kg,
             "dealer_shop_id": g.dealer_shop_id,
+            "dealer_name": g.dealer_name or dealer_name_map.get((g.dealer_shop_id or "").upper(), "Vikram Singh"),
             "challan_no": g.challan_no,
             "notes": g.notes,
             "created_at": g.created_at.isoformat()
@@ -1330,31 +1439,168 @@ def _build_reconciliation_payload(db: Session) -> dict:
 def get_stock_status(db: Session = Depends(get_db)):
     return _build_reconciliation_payload(db)
 
+@app.get("/api/admin/dealers")
+def list_dealers(db: Session = Depends(get_db)):
+    ensure_default_dealer_account(db)
+    dealers = db.query(models.Dealer).order_by(models.Dealer.id.asc()).all()
+    return [serialize_dealer(d) for d in dealers]
+
+@app.post("/api/admin/dealers")
+def create_dealer(req: DealerCreateRequest, db: Session = Depends(get_db)):
+    import bcrypt as _bcrypt
+    shop_id = req.shop_id.strip().upper()
+    name = req.name.strip()
+    email = req.email.strip().lower()
+    if not shop_id or not name or not email or not req.password:
+        raise HTTPException(status_code=400, detail="Shop ID, Name, Email, and Password are required.")
+    if db.query(models.Dealer).filter(func.upper(models.Dealer.shop_id) == shop_id).first():
+        raise HTTPException(status_code=400, detail=f"Dealer with Shop ID '{shop_id}' already exists.")
+    if db.query(models.Dealer).filter(func.lower(models.Dealer.email) == email).first():
+        raise HTTPException(status_code=400, detail=f"Dealer with Email '{email}' already exists.")
+
+    supplied = round(max(0.0, req.supplied_kg or 0.0), 3)
+    pw_hash = _bcrypt.hashpw(req.password.encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+    dealer = models.Dealer(
+        shop_id=shop_id,
+        name=name,
+        email=email,
+        password_hash=pw_hash,
+        phone=(req.phone or "").strip(),
+        address=(req.address or "").strip(),
+        machine_id=(req.machine_id or "ESP32_01").strip(),
+        supplied_kg=supplied,
+        filled_kg=0.0,
+        status=req.status or "Active"
+    )
+    db.add(dealer)
+    if supplied > 0:
+        db.add(models.GovtStockIssue(
+            issued_kg=supplied,
+            dealer_shop_id=shop_id,
+            dealer_name=name,
+            challan_no="FCI-OPENING",
+            notes="Initial Government Supply on Dealer Registration"
+        ))
+        db.add(models.DealerNotification(
+            dealer_shop_id=shop_id,
+            alert_type="GOVT_STOCK_ISSUED",
+            title=f"Initial Govt Stock Assigned: +{supplied:.2f} KG",
+            message=f"Government allocated {supplied:.2f} KG to {name} ({shop_id})."
+        ))
+    db.flush()
+    settings = get_machine_settings(db)
+    _sync_settings_from_dealers(db, settings)
+    db.commit()
+    db.refresh(dealer)
+    return {"message": f"Dealer {name} ({shop_id}) created successfully.", "dealer": serialize_dealer(dealer)}
+
+@app.put("/api/admin/dealers/{id}")
+def update_dealer(id: int, req: DealerUpdateRequest, db: Session = Depends(get_db)):
+    import bcrypt as _bcrypt
+    dealer = db.query(models.Dealer).filter(models.Dealer.id == id).first()
+    if not dealer:
+        raise HTTPException(status_code=404, detail="Dealer not found")
+
+    old_shop_id = dealer.shop_id
+    if req.shop_id and req.shop_id.strip():
+        new_shop = req.shop_id.strip().upper()
+        dup = db.query(models.Dealer).filter(func.upper(models.Dealer.shop_id) == new_shop, models.Dealer.id != id).first()
+        if dup:
+            raise HTTPException(status_code=400, detail=f"Shop ID '{new_shop}' is already used by another dealer.")
+        dealer.shop_id = new_shop
+    if req.email and req.email.strip():
+        new_email = req.email.strip().lower()
+        dup_e = db.query(models.Dealer).filter(func.lower(models.Dealer.email) == new_email, models.Dealer.id != id).first()
+        if dup_e:
+            raise HTTPException(status_code=400, detail=f"Email '{new_email}' is already used by another dealer.")
+        dealer.email = new_email
+    if req.name and req.name.strip():
+        dealer.name = req.name.strip()
+    if req.phone is not None:
+        dealer.phone = req.phone.strip()
+    if req.address is not None:
+        dealer.address = req.address.strip()
+    if req.machine_id is not None and req.machine_id.strip():
+        dealer.machine_id = req.machine_id.strip()
+    if req.status in ("Active", "Suspended"):
+        dealer.status = req.status
+    if req.password and req.password.strip():
+        dealer.password_hash = _bcrypt.hashpw(req.password.strip().encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+
+    # Keep historical linked ledger records synced if shop_id or name changed
+    if dealer.shop_id != old_shop_id:
+        db.query(models.GovtStockIssue).filter(models.GovtStockIssue.dealer_shop_id == old_shop_id).update(
+            {"dealer_shop_id": dealer.shop_id, "dealer_name": dealer.name}, synchronize_session=False
+        )
+        db.query(models.StockRefillLog).filter(models.StockRefillLog.dealer_shop_id == old_shop_id).update(
+            {"dealer_shop_id": dealer.shop_id, "dealer_name": dealer.name}, synchronize_session=False
+        )
+        db.query(models.DealerActionLog).filter(models.DealerActionLog.dealer_shop_id == old_shop_id).update(
+            {"dealer_shop_id": dealer.shop_id, "dealer_name": dealer.name}, synchronize_session=False
+        )
+
+    settings = get_machine_settings(db)
+    if (settings.dealer_shop_id or "").upper() == old_shop_id.upper():
+        settings.dealer_shop_id = dealer.shop_id
+        settings.dealer_name = dealer.name
+    _sync_settings_from_dealers(db, settings)
+    db.commit()
+    db.refresh(dealer)
+    return {"message": f"Updated dealer {dealer.name} ({dealer.shop_id}).", "dealer": serialize_dealer(dealer)}
+
+@app.delete("/api/admin/dealers/{id}")
+def delete_dealer(id: int, db: Session = Depends(get_db)):
+    dealer = db.query(models.Dealer).filter(models.Dealer.id == id).first()
+    if not dealer:
+        raise HTTPException(status_code=404, detail="Dealer not found")
+    if db.query(models.Dealer).count() <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last remaining active dealer.")
+    deleted_shop = dealer.shop_id
+    db.delete(dealer)
+    db.flush()
+    settings = get_machine_settings(db)
+    if (settings.dealer_shop_id or "").upper() == deleted_shop.upper():
+        fallback = db.query(models.Dealer).order_by(models.Dealer.id.asc()).first()
+        if fallback:
+            settings.dealer_shop_id = fallback.shop_id
+            settings.dealer_name = fallback.name
+    _sync_settings_from_dealers(db, settings)
+    db.commit()
+    return {"message": f"Deleted dealer {deleted_shop}."}
+
 @app.post("/api/admin/stock/issue-to-dealer")
 def issue_stock_to_dealer(req: GovtIssueStockRequest, db: Session = Depends(get_db)):
     if req.issued_kg <= 0:
         raise HTTPException(status_code=400, detail="Issued quantity must be greater than 0 KG")
     settings = get_machine_settings(db)
-    settings.dealer_reserve_kg = round((settings.dealer_reserve_kg or 0.0) + req.issued_kg, 3)
-    settings.govt_issued_total_kg = round((settings.govt_issued_total_kg or 0.0) + req.issued_kg, 3)
-    shop_id = settings.dealer_shop_id or "FPS-JH-01"
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id, settings)
+    if not dealer:
+        raise HTTPException(status_code=404, detail="Target dealer not found. Register a dealer first.")
+
+    dealer.supplied_kg = round((dealer.supplied_kg or 0.0) + req.issued_kg, 3)
+    db.flush()
+    _sync_settings_from_dealers(db, settings)
 
     db.add(models.GovtStockIssue(
         issued_kg=round(req.issued_kg, 3),
-        dealer_shop_id=shop_id,
+        dealer_shop_id=dealer.shop_id,
+        dealer_name=dealer.name,
         challan_no=req.challan_no or "FCI-CHALLAN",
         notes=req.notes or "Govt Allocation"
     ))
     db.add(models.DealerNotification(
-        dealer_shop_id=shop_id,
+        dealer_shop_id=dealer.shop_id,
         alert_type="GOVT_STOCK_ISSUED",
         title=f"New Govt Stock Received: +{req.issued_kg:.2f} KG",
-        message=f"Government issued {req.issued_kg:.2f} KG (Challan: {req.challan_no or 'N/A'}) to your Shop Reserve. Current Reserve: {settings.dealer_reserve_kg:.2f} KG."
+        message=f"Government issued {req.issued_kg:.2f} KG (Challan: {req.challan_no or 'N/A'}) to {dealer.name} ({dealer.shop_id}). Dealer Reserve: {dealer.reserve_kg:.2f} KG."
     ))
     db.commit()
     return {
-        "message": f"Issued +{req.issued_kg:.2f} KG to Dealer {shop_id}. Reserve is now {settings.dealer_reserve_kg:.2f} KG.",
-        "dealer_reserve_kg": settings.dealer_reserve_kg,
+        "message": f"Issued +{req.issued_kg:.2f} KG to {dealer.name} ({dealer.shop_id}). Dealer Reserve is now {dealer.reserve_kg:.2f} KG.",
+        "dealer_shop_id": dealer.shop_id,
+        "dealer_name": dealer.name,
+        "dealer_supplied_kg": dealer.supplied_kg,
+        "dealer_reserve_kg": dealer.reserve_kg,
         "govt_issued_total_kg": settings.govt_issued_total_kg
     }
 
@@ -1370,7 +1616,7 @@ def update_stock_config(req: StockConfigRequest, db: Session = Depends(get_db)):
     if req.dealer_name:
         settings.dealer_name = req.dealer_name.strip()
     if req.dealer_shop_id:
-        settings.dealer_shop_id = req.dealer_shop_id.strip()
+        settings.dealer_shop_id = req.dealer_shop_id.strip().upper()
     create_dealer_alert_if_needed(db, settings)
     db.commit()
     return {"message": f"Updated capacity to {settings.machine_capacity_kg:.2f} KG and low-stock alert threshold to {settings.low_stock_threshold_kg:.2f} KG."}
@@ -1427,10 +1673,11 @@ def verify_dealer_action(id: int, req: VerifyDealerEntryRequest, db: Session = D
 
 @app.post("/api/admin/stock/refill")
 def refill_hopper_stock(req: StockRefillRequest, db: Session = Depends(get_db)):
-    """Direct admin emergency refill (issues to govt total & loads container within capacity)."""
+    """Direct admin emergency refill (issues to primary/selected dealer & loads container within capacity)."""
     if req.added_kg <= 0:
         raise HTTPException(status_code=400, detail="Refill amount must be greater than 0 KG")
     settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id, settings)
     cap = round(settings.machine_capacity_kg or 50.0, 3)
     prev = round(settings.hopper_stock_kg or 0.0, 3)
     if prev + req.added_kg > cap + 1e-6:
@@ -1438,15 +1685,29 @@ def refill_hopper_stock(req: StockRefillRequest, db: Session = Depends(get_db)):
 
     new_val = round(prev + req.added_kg, 3)
     settings.hopper_stock_kg = new_val
-    settings.govt_issued_total_kg = round((settings.govt_issued_total_kg or 0.0) + req.added_kg, 3)
     settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
+    if dealer:
+        dealer.supplied_kg = round((dealer.supplied_kg or 0.0) + req.added_kg, 3)
+        dealer.filled_kg = round((dealer.filled_kg or 0.0) + req.added_kg, 3)
+        db.add(models.GovtStockIssue(
+            issued_kg=round(req.added_kg, 3),
+            dealer_shop_id=dealer.shop_id,
+            dealer_name=dealer.name,
+            challan_no="GOVT-DIRECT-FILL",
+            notes=req.supplier_note or "Admin Direct Hopper Refill"
+        ))
+        db.flush()
+        _sync_settings_from_dealers(db, settings)
+    else:
+        settings.govt_issued_total_kg = round((settings.govt_issued_total_kg or 0.0) + req.added_kg, 3)
+
     db.add(models.StockRefillLog(
         added_kg=round(req.added_kg, 3),
         previous_stock=prev,
         new_stock=new_val,
         supplier_note=req.supplier_note or "Admin Direct Refill",
-        dealer_name=settings.dealer_name or "Vikram Singh",
-        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        dealer_name=dealer.name if dealer else (settings.dealer_name or "Vikram Singh"),
+        dealer_shop_id=dealer.shop_id if dealer else (settings.dealer_shop_id or "FPS-JH-01"),
         verification_status="VERIFIED",
         verified_at=datetime.utcnow()
     ))
@@ -1460,32 +1721,44 @@ def dealer_login(req: LoginRequest, db: Session = Depends(get_db)):
     ensure_default_dealer_account(db)
     settings = get_machine_settings(db)
     ident = req.email.strip()
-    shop_id = (settings.dealer_shop_id or "FPS-JH-01").strip()
 
-    # Allow login with Dealer Email OR Dealer Shop ID (e.g. FPS-JH-01)
-    if ident.upper() == shop_id.upper():
-        user = db.query(models.Admin).filter(models.Admin.role == "dealer").first()
-    else:
-        user = db.query(models.Admin).filter(models.Admin.email == ident).first()
+    # Authenticate against linked Dealer directory by Shop ID or Email
+    dealer = db.query(models.Dealer).filter(
+        (func.upper(models.Dealer.shop_id) == ident.upper()) |
+        (func.lower(models.Dealer.email) == ident.lower())
+    ).first()
 
-    if not user or not bcrypt.checkpw(req.password.encode("utf-8"), user.password_hash.encode("utf-8")):
+    if not dealer or not bcrypt.checkpw(req.password.encode("utf-8"), dealer.password_hash.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Invalid Dealer ID or Password")
-    if user.role not in ("dealer", "admin"):
-        raise HTTPException(status_code=403, detail="Unauthorized role")
+    if (dealer.status or "Active").lower() != "active":
+        raise HTTPException(status_code=403, detail=f"Dealer account {dealer.shop_id} is currently Suspended by Govt Admin.")
+
+    settings.dealer_shop_id = dealer.shop_id
+    settings.dealer_name = dealer.name
+    db.commit()
+
     return {
-        "token": "dealer_token_123",
-        "role": user.role,
-        "dealer_name": settings.dealer_name or "Vikram Singh",
-        "dealer_shop_id": shop_id
+        "token": f"dealer_token_{dealer.shop_id}",
+        "role": "dealer",
+        "dealer_name": dealer.name,
+        "dealer_shop_id": dealer.shop_id,
+        "machine_id": dealer.machine_id,
+        "supplied_kg": round(dealer.supplied_kg or 0.0, 3),
+        "filled_kg": round(dealer.filled_kg or 0.0, 3),
+        "reserve_kg": dealer.reserve_kg
     }
 
 @app.post("/api/dealer/hopper/unlock")
-def unlock_dealer_hopper(db: Session = Depends(get_db)):
+def unlock_dealer_hopper(req: Optional[DealerHopperRequest] = None, db: Session = Depends(get_db)):
     settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id if req else None, settings)
     settings.hopper_unlocked = True
+    if dealer:
+        settings.dealer_shop_id = dealer.shop_id
+        settings.dealer_name = dealer.name
     db.add(models.DealerActionLog(
-        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
-        dealer_name=settings.dealer_name or "Vikram Singh",
+        dealer_shop_id=dealer.shop_id if dealer else (settings.dealer_shop_id or "FPS-JH-01"),
+        dealer_name=dealer.name if dealer else (settings.dealer_name or "Vikram Singh"),
         action_type="HOPPER_UNLOCK",
         description="Dealer unlocked machine hopper to fill grain",
         verification_status="PENDING"
@@ -1494,15 +1767,24 @@ def unlock_dealer_hopper(db: Session = Depends(get_db)):
     return {"hopper_unlocked": True, "message": "Hopper UNLOCKED. Pour grain and enter quantity."}
 
 @app.post("/api/dealer/hopper/lock")
-def lock_dealer_hopper(db: Session = Depends(get_db)):
+def lock_dealer_hopper(req: Optional[DealerHopperRequest] = None, db: Session = Depends(get_db)):
     settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id if req else None, settings)
+    if dealer:
+        settings.dealer_shop_id = dealer.shop_id
+        settings.dealer_name = dealer.name
     settings.hopper_unlocked = False
     db.commit()
     return {"hopper_unlocked": False, "message": "Hopper LOCKED."}
 
 @app.get("/api/dealer/overview")
-def get_dealer_overview(db: Session = Depends(get_db)):
-    data = _build_reconciliation_payload(db)
+def get_dealer_overview(shop_id: Optional[str] = None, db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, shop_id, settings)
+    data = _build_reconciliation_payload(db, active_dealer=dealer)
+    # Expose the active dealer's own reserve so the dealer only fills from their own Govt supply
+    if dealer:
+        data["dealer_reserve_kg"] = dealer.reserve_kg
     machine_info = get_machine_status(db)
     diagnostics = get_hardware_diagnostics()
     txns = db.query(models.Transaction).order_by(models.Transaction.created_at.desc()).limit(25).all()
@@ -1526,15 +1808,19 @@ def dealer_pour_refill(req: StockRefillRequest, db: Session = Depends(get_db)):
     if req.added_kg <= 0:
         raise HTTPException(status_code=400, detail="Refill amount must be greater than 0 KG.")
     settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id, settings)
+    if not dealer:
+        raise HTTPException(status_code=404, detail="Dealer account not found.")
+
     cap = round(settings.machine_capacity_kg or 50.0, 3)
     prev = round(settings.hopper_stock_kg or 0.0, 3)
-    reserve = round(settings.dealer_reserve_kg or 0.0, 3)
+    reserve = dealer.reserve_kg
     free_space = round(max(0.0, cap - prev), 3)
 
     if req.added_kg > reserve + 1e-6:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot pour {req.added_kg:.2f} KG — your Shop Reserve only has {reserve:.2f} KG left. Request Govt stock issuance first."
+            detail=f"Cannot pour {req.added_kg:.2f} KG — {dealer.name} ({dealer.shop_id}) only has {reserve:.2f} KG reserve left. Request Govt stock issuance first."
         )
     if req.added_kg > free_space + 1e-6:
         raise HTTPException(
@@ -1544,17 +1830,22 @@ def dealer_pour_refill(req: StockRefillRequest, db: Session = Depends(get_db)):
 
     new_val = round(prev + req.added_kg, 3)
     settings.hopper_stock_kg = new_val
-    settings.dealer_reserve_kg = round(max(0.0, reserve - req.added_kg), 3)
     settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
     settings.hopper_unlocked = False
+    settings.dealer_shop_id = dealer.shop_id
+    settings.dealer_name = dealer.name
+
+    dealer.filled_kg = round((dealer.filled_kg or 0.0) + req.added_kg, 3)
+    db.flush()
+    _sync_settings_from_dealers(db, settings)
 
     db.add(models.StockRefillLog(
         added_kg=round(req.added_kg, 3),
         previous_stock=prev,
         new_stock=new_val,
         supplier_note=req.supplier_note or "Dealer Pour-In from Reserve",
-        dealer_name=settings.dealer_name or "Vikram Singh",
-        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        dealer_name=dealer.name,
+        dealer_shop_id=dealer.shop_id,
         verification_status="PENDING"
     ))
 
@@ -1567,9 +1858,11 @@ def dealer_pour_refill(req: StockRefillRequest, db: Session = Depends(get_db)):
 
     db.commit()
     return {
-        "message": f"Refilled +{req.added_kg:.2f} KG into Machine Container! Pending Govt Admin verification.",
+        "message": f"{dealer.name} ({dealer.shop_id}) refilled +{req.added_kg:.2f} KG into Machine Hopper! Pending Govt Admin verification.",
         "hopper_stock_kg": new_val,
-        "dealer_reserve_kg": settings.dealer_reserve_kg
+        "dealer_reserve_kg": dealer.reserve_kg,
+        "dealer_filled_kg": dealer.filled_kg,
+        "dealer_supplied_kg": dealer.supplied_kg
     }
 
 @app.post("/api/dealer/actions")
@@ -1577,9 +1870,10 @@ def log_dealer_action(req: DealerActionCreateRequest, db: Session = Depends(get_
     if not req.description.strip():
         raise HTTPException(status_code=400, detail="Action description is required.")
     settings = get_machine_settings(db)
+    dealer = _get_dealer_by_shop_or_default(db, req.dealer_shop_id, settings)
     db.add(models.DealerActionLog(
-        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
-        dealer_name=settings.dealer_name or "Vikram Singh",
+        dealer_shop_id=dealer.shop_id if dealer else (settings.dealer_shop_id or "FPS-JH-01"),
+        dealer_name=dealer.name if dealer else (settings.dealer_name or "Vikram Singh"),
         action_type=req.action_type,
         description=req.description.strip(),
         verification_status="PENDING"

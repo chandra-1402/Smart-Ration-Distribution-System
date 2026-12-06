@@ -481,13 +481,98 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    let editingDealerId = null;
+
+    function openDealerModal(dealer = null) {
+        const overlay = document.getElementById('dealer-modal-overlay');
+        if (!overlay) return;
+        editingDealerId = dealer ? dealer.id : null;
+        document.getElementById('dmod-title').textContent = dealer ? `Edit Dealer (${dealer.shop_id})` : 'Register New Dealer';
+        document.getElementById('dmod-shop-id').value = dealer ? dealer.shop_id : '';
+        document.getElementById('dmod-name').value = dealer ? dealer.name : '';
+        document.getElementById('dmod-email').value = dealer ? dealer.email : '';
+        document.getElementById('dmod-password').value = '';
+        document.getElementById('dmod-password').placeholder = dealer ? 'Leave blank to keep existing password' : 'Enter portal password';
+        document.getElementById('dmod-pass-req').style.display = dealer ? 'none' : 'inline';
+        document.getElementById('dmod-phone').value = dealer ? (dealer.phone || '') : '';
+        document.getElementById('dmod-machine-id').value = dealer ? (dealer.machine_id || 'ESP32_01') : 'ESP32_01';
+        document.getElementById('dmod-address').value = dealer ? (dealer.address || '') : '';
+        document.getElementById('dmod-status').value = dealer ? (dealer.status || 'Active') : 'Active';
+        const supplyGroup = document.getElementById('dmod-supply-group');
+        if (supplyGroup) supplyGroup.style.display = dealer ? 'none' : 'block';
+        document.getElementById('dmod-initial-supply').value = '0';
+        overlay.classList.remove('hidden');
+    }
+
+    function closeDealerModal() {
+        const overlay = document.getElementById('dealer-modal-overlay');
+        if (overlay) overlay.classList.add('hidden');
+        editingDealerId = null;
+    }
+
+    const openAddDealerBtn = document.getElementById('open-add-dealer-btn');
+    if (openAddDealerBtn) openAddDealerBtn.addEventListener('click', () => openDealerModal(null));
+    const dmodClose = document.getElementById('dmod-close');
+    if (dmodClose) dmodClose.addEventListener('click', closeDealerModal);
+    const dmodCancel = document.getElementById('dmod-cancel');
+    if (dmodCancel) dmodCancel.addEventListener('click', closeDealerModal);
+    const dmodSave = document.getElementById('dmod-save');
+    if (dmodSave) {
+        dmodSave.addEventListener('click', async () => {
+            const payload = {
+                shop_id: document.getElementById('dmod-shop-id').value.trim(),
+                name: document.getElementById('dmod-name').value.trim(),
+                email: document.getElementById('dmod-email').value.trim(),
+                phone: document.getElementById('dmod-phone').value.trim(),
+                machine_id: document.getElementById('dmod-machine-id').value.trim() || 'ESP32_01',
+                address: document.getElementById('dmod-address').value.trim(),
+                status: document.getElementById('dmod-status').value
+            };
+            const pwd = document.getElementById('dmod-password').value;
+            if (!editingDealerId) {
+                payload.password = pwd;
+                payload.supplied_kg = parseFloat(document.getElementById('dmod-initial-supply').value) || 0;
+            } else if (pwd.trim()) {
+                payload.password = pwd;
+            }
+            const url = editingDealerId ? `/api/admin/dealers/${editingDealerId}` : '/api/admin/dealers';
+            const method = editingDealerId ? 'PUT' : 'POST';
+            const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                alert('Error: ' + (data.detail || 'Could not save dealer'));
+                return;
+            }
+            closeDealerModal();
+            loadStockView();
+            loadDashboard();
+        });
+    }
+
     async function loadStockView() {
         try {
             const res = await fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' });
             const d = await res.json();
 
             const custEl = document.getElementById('stock-dealer-custodian');
-            if (custEl) custEl.textContent = `Responsible Dealer: ${d.dealer_name} (${d.dealer_shop_id})`;
+            if (custEl) custEl.textContent = `Active Machine Custodian: ${d.dealer_name} (${d.dealer_shop_id})`;
+
+            const hopperPill = document.getElementById('stock-hopper-pill');
+            if (hopperPill) {
+                if (d.hopper_unlocked) {
+                    hopperPill.textContent = `🔓 Unlocked by ${d.dealer_shop_id}`;
+                    hopperPill.style.background = '#dcfce7';
+                    hopperPill.style.color = '#15803d';
+                } else {
+                    hopperPill.textContent = '🔒 Hopper Locked';
+                    hopperPill.style.background = '#f1f5f9';
+                    hopperPill.style.color = '#334155';
+                }
+            }
 
             document.getElementById('stock-current-kg').textContent = `${d.hopper_stock_kg.toFixed(2)} / ${d.machine_capacity_kg.toFixed(2)} KG`;
             document.getElementById('stock-govt-issued-kg').textContent = `${d.govt_issued_total_kg.toFixed(2)} KG`;
@@ -528,6 +613,107 @@ document.addEventListener('DOMContentLoaded', () => {
                 badge.style.background = '#dcfce7';
                 badge.style.color = '#15803d';
                 gauge.className = 'stacked-seg seg-green';
+            }
+
+            // Populate Target Dealer Dropdown & Linked Dealers Ledger Table
+            const dealers = d.dealers || [];
+            const issueSel = document.getElementById('issue-dealer-select');
+            if (issueSel) {
+                const prevVal = issueSel.value || d.dealer_shop_id;
+                issueSel.innerHTML = '';
+                dealers.forEach(dl => {
+                    const opt = document.createElement('option');
+                    opt.value = dl.shop_id;
+                    opt.textContent = `${dl.name} (${dl.shop_id}) — Reserve: ${dl.reserve_kg.toFixed(2)} KG`;
+                    issueSel.appendChild(opt);
+                });
+                if (dealers.some(dl => dl.shop_id === prevVal)) {
+                    issueSel.value = prevVal;
+                }
+            }
+
+            const dealersTbody = document.getElementById('dealers-ledger-list');
+            if (dealersTbody) {
+                dealersTbody.innerHTML = '';
+                if (dealers.length === 0) {
+                    dealersTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">No dealers registered yet.</td></tr>`;
+                } else {
+                    dealers.forEach(dl => {
+                        const tr = document.createElement('tr');
+                        const stClass = dl.status === 'Active' ? 'tier-BPL' : 'tier-AAY';
+                        tr.innerHTML = `
+                            <td>
+                                <strong>${dl.shop_id}</strong>
+                                <div style="font-size:11.5px; color:var(--text-muted);">Machine: ${dl.machine_id || 'ESP32_01'}</div>
+                            </td>
+                            <td>
+                                <strong>${dl.name}</strong>
+                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.email}${dl.phone ? ' • ' + dl.phone : ''}</div>
+                                ${dl.address ? `<div style="font-size:11px; color:var(--text-muted);">${dl.address}</div>` : ''}
+                            </td>
+                            <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
+                            <td style="color:#ea580c; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
+                            <td style="color:#2563eb; font-weight:700;">${dl.reserve_kg.toFixed(2)} KG</td>
+                            <td><span class="card-tier-badge ${stClass}">${dl.status}</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    <button type="button" class="tbl-btn edit quick-supply-btn" data-shop="${dl.shop_id}">🚚 Supply</button>
+                                    <button type="button" class="tbl-btn edit edit-dealer-btn" data-id="${dl.id}">Edit</button>
+                                    <button type="button" class="tbl-btn del del-dealer-btn" data-id="${dl.id}" data-shop="${dl.shop_id}">Delete</button>
+                                </div>
+                            </td>
+                        `;
+                        dealersTbody.appendChild(tr);
+                    });
+
+                    dealersTbody.querySelectorAll('.quick-supply-btn').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const sel = document.getElementById('issue-dealer-select');
+                            const kgIn = document.getElementById('issue-kg-input');
+                            if (sel) sel.value = btn.getAttribute('data-shop');
+                            if (kgIn) { kgIn.focus(); kgIn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+                        });
+                    });
+                    dealersTbody.querySelectorAll('.edit-dealer-btn').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const target = dealers.find(x => String(x.id) === btn.getAttribute('data-id'));
+                            if (target) openDealerModal(target);
+                        });
+                    });
+                    dealersTbody.querySelectorAll('.del-dealer-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const shop = btn.getAttribute('data-shop');
+                            if (!confirm(`Delete Dealer ${shop}?`)) return;
+                            const dRes = await fetch(`/api/admin/dealers/${btn.getAttribute('data-id')}`, { method: 'DELETE' });
+                            const dData = await dRes.json();
+                            if (!dRes.ok) { alert('Error: ' + (dData.detail || 'Delete failed')); return; }
+                            loadStockView();
+                            loadDashboard();
+                        });
+                    });
+                }
+            }
+
+            // Government Supply Dispatch History Table (Govt -> Dealer)
+            const issuesTbody = document.getElementById('govt-issues-list');
+            if (issuesTbody) {
+                const issues = d.govt_issues || [];
+                issuesTbody.innerHTML = '';
+                if (issues.length === 0) {
+                    issuesTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No government supply dispatches recorded yet.</td></tr>`;
+                } else {
+                    issues.forEach(g => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>${new Date(g.created_at).toLocaleString()}</td>
+                            <td><strong>${g.challan_no || '-'}</strong></td>
+                            <td><strong>${g.dealer_name || 'Dealer'}</strong><div style="font-size:11px; color:var(--text-muted);">${g.dealer_shop_id}</div></td>
+                            <td style="color:#15803d; font-weight:700;">+${g.issued_kg.toFixed(2)} KG</td>
+                            <td>${g.notes || '-'}</td>
+                        `;
+                        issuesTbody.appendChild(tr);
+                    });
+                }
             }
 
             // Refills Verification Table
@@ -618,6 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const submitIssueBtn = document.getElementById('submit-issue-btn');
     if (submitIssueBtn) {
         submitIssueBtn.addEventListener('click', async () => {
+            const dealer_shop_id = document.getElementById('issue-dealer-select')?.value || '';
             const issued_kg = parseFloat(document.getElementById('issue-kg-input').value);
             const challan_no = document.getElementById('issue-challan-input').value.trim();
             const notes = document.getElementById('issue-note-input').value.trim();
@@ -625,7 +812,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch('/api/admin/stock/issue-to-dealer', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ issued_kg, challan_no, notes })
+                body: JSON.stringify({ issued_kg, dealer_shop_id: dealer_shop_id || null, challan_no, notes })
             });
             const data = await res.json();
             if (res.ok) {

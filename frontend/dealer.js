@@ -23,6 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
         pollTimer = setInterval(loadStatus, 5000);
     }
 
+    function getActiveShopId() {
+        return sessionStorage.getItem('rationsetu_dealer_shop_id') || '';
+    }
+
     passInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); loginBtn.click(); }
     });
@@ -38,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || 'Invalid login');
             sessionStorage.setItem('rationsetu_dealer_token', data.token);
+            sessionStorage.setItem('rationsetu_dealer_shop_id', data.dealer_shop_id);
             loginScreen.classList.add('hidden');
             hopperScreen.classList.remove('hidden');
             await loadStatus();
@@ -50,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     logoutBtn.addEventListener('click', () => {
         sessionStorage.removeItem('rationsetu_dealer_token');
+        sessionStorage.removeItem('rationsetu_dealer_shop_id');
         if (pollTimer) clearInterval(pollTimer);
         hopperScreen.classList.add('hidden');
         loginScreen.classList.remove('hidden');
@@ -58,7 +64,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadStatus() {
         try {
-            const res = await fetch(`/api/dealer/overview?t=${Date.now()}`, { cache: 'no-store' });
+            const shopId = getActiveShopId();
+            const qs = shopId ? `&shop_id=${encodeURIComponent(shopId)}` : '';
+            const res = await fetch(`/api/dealer/overview?t=${Date.now()}${qs}`, { cache: 'no-store' });
             if (!res.ok) return;
             const d = await res.json();
             currentData = d;
@@ -102,7 +110,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     unlockBtn.addEventListener('click', async () => {
         feedbackEl.classList.add('hidden');
-        const res = await fetch('/api/dealer/hopper/unlock', { method: 'POST' });
+        const res = await fetch('/api/dealer/hopper/unlock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dealer_shop_id: getActiveShopId() || null })
+        });
         const data = await res.json();
         if (res.ok) {
             await loadStatus();
@@ -114,7 +126,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     cancelLockBtn.addEventListener('click', async () => {
-        await fetch('/api/dealer/hopper/lock', { method: 'POST' });
+        await fetch('/api/dealer/hopper/lock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dealer_shop_id: getActiveShopId() || null })
+        });
         await loadStatus();
         showFeedback('Hopper locked.');
     });
@@ -129,7 +145,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch('/api/dealer/refill', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ added_kg, supplier_note: 'Dealer Hopper Refill' })
+                body: JSON.stringify({
+                    added_kg,
+                    supplier_note: 'Dealer Hopper Refill',
+                    dealer_shop_id: getActiveShopId() || null
+                })
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || 'Refill failed');
