@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v3">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v4">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -76,7 +76,7 @@
                         <div class="stat-value" id="stat-dispensed">- KG</div>
                     </div>
                     <div class="stat-card">
-                        <h3>SILO STOCK LEFT</h3>
+                        <h3>RATION STOCK LEFT</h3>
                         <div class="stat-value" id="stat-stock">- KG</div>
                     </div>
                     <div class="stat-card">
@@ -327,12 +327,12 @@
             <!-- Stock & Inventory View -->
             <div id="view-stock" class="view">
                 <div class="header-row">
-                    <h2>Grain Silo Stock &amp; Anti-Leakage Audit</h2>
+                    <h2>Machine Ration Stock &amp; Anti-Leakage Audit</h2>
                 </div>
 
                 <div class="two-col-grid">
                     <div class="panel-card">
-                        <h3>⚖️ Live Machine Hopper Balance</h3>
+                        <h3>⚖️ Live Machine Container Stock</h3>
                         <div class="stock-hero">
                             <div class="stock-big-val" id="stock-current-kg">0.00 KG</div>
                             <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
@@ -350,7 +350,7 @@
 
                     <div class="panel-card">
                         <h3>📦 Log FCI / Godown Stock Refill</h3>
-                        <p class="panel-sub">Add physical grain loaded into the dispenser silo. Dispensing automatically deducts from this inventory.</p>
+                        <p class="panel-sub">Add physical grain loaded into the machine container. Dispensing automatically deducts from this inventory.</p>
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="refill-kg-input">Quantity Added (KG)</label>
                             <input type="number" id="refill-kg-input" step="0.5" min="0.5" value="50.0">
@@ -902,7 +902,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v3"></script>
+        <script src="/static/admin.js?v=20261206_v4"></script>
 </body>
 
 </html>

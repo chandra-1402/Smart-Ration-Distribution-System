@@ -510,7 +510,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const tbody = document.getElementById('stock-refills-list');
             tbody.innerHTML = '';
             if (d.refills.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No refills logged yet. Default initial hopper: 100.00 KG.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No refills logged yet. Default initial container stock: 100.00 KG.</td></tr>`;
             } else {
                 d.refills.forEach(r => {
                     const tr = document.createElement('tr');
