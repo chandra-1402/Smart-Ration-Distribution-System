@@ -4,8 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <title>RationSetu Gov Command Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v7">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v8">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -293,45 +294,46 @@
                     <!-- Bulk Quota Update Panel -->
                     <div class="panel-card">
                         <h3>📢 Bulk Quota / Bonus Grant</h3>
-                        <p class="panel-sub">Update monthly quotas or grant special bonus grain across beneficiaries.
-                            Automatically updates every Citizen Portal dashboard.</p>
+                        <p class="panel-sub">Update monthly quotas or grant special bonus grain across beneficiaries. Automatically syncs to Citizen Portal.</p>
 
                         <div class="input-group" style="margin-bottom: 14px;">
-                            <label for="bulk-action">Action Type</label>
-                            <select id="bulk-action">
-                                <option value="add_bonus">Grant Extra Bonus (+KG added to current quota)</option>
-                                <option value="set_base">Revise Monthly Base Quota (=KG for each card)</option>
-                                <option value="per_member_base">Scale Quota by Family Members (KG × Members)</option>
-                            </select>
+                            <label>Action Type</label>
+                            <input type="hidden" id="bulk-action" value="add_bonus">
+                            <div class="pill-choice-group cols-3" id="bulk-action-pills">
+                                <button type="button" class="pill-choice-btn selected" data-val="add_bonus">🎁 Bonus (+KG)</button>
+                                <button type="button" class="pill-choice-btn" data-val="set_base">⚖️ Set Base (=KG)</button>
+                                <button type="button" class="pill-choice-btn" data-val="per_member_base">👨‍👩‍👧‍👦 Per Member</button>
+                            </div>
+                        </div>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label>Target Card Category</label>
+                            <input type="hidden" id="bulk-category" value="ALL">
+                            <div class="pill-choice-group" id="bulk-cat-pills">
+                                <button type="button" class="pill-choice-btn selected" data-val="ALL">All Active</button>
+                                <button type="button" class="pill-choice-btn" data-val="AAY">AAY</button>
+                                <button type="button" class="pill-choice-btn" data-val="PHH">PHH</button>
+                                <button type="button" class="pill-choice-btn" data-val="BPL">BPL</button>
+                                <button type="button" class="pill-choice-btn" data-val="APL">APL</button>
+                            </div>
                         </div>
 
                         <div class="form-grid-2" style="margin-bottom: 14px;">
                             <div class="input-group">
-                                <label for="bulk-category">Target Card Category</label>
-                                <select id="bulk-category">
-                                    <option value="ALL">All Active Beneficiaries</option>
-                                    <option value="AAY">AAY (Antyodaya) Only</option>
-                                    <option value="PHH">PHH (Priority) Only</option>
-                                    <option value="BPL">BPL Only</option>
-                                    <option value="APL">APL Only</option>
-                                </select>
-                            </div>
-                            <div class="input-group">
                                 <label for="bulk-amount">Quantity (KG)</label>
                                 <input type="number" id="bulk-amount" step="0.1" min="0" value="2.0">
                             </div>
-                        </div>
-
-                        <div class="input-group" style="margin-bottom: 14px;">
-                            <label for="bulk-reason">Scheme / Reason Label</label>
-                            <input type="text" id="bulk-reason" value="Festival Special Relief Bonus"
-                                placeholder="e.g. Diwali Bonus / Flood Relief">
+                            <div class="input-group">
+                                <label for="bulk-reason">Scheme / Reason Label</label>
+                                <input type="text" id="bulk-reason" value="Festival Special Relief Bonus"
+                                    placeholder="e.g. Diwali Bonus / Relief">
+                            </div>
                         </div>
 
                         <label
-                            style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:16px; cursor:pointer;">
-                            <input type="checkbox" id="bulk-announce-check" checked>
-                            Automatically publish banner notice to Citizen Portal (/portal)
+                            style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:16px; cursor:pointer; color: var(--text-muted); font-weight:500;">
+                            <input type="checkbox" id="bulk-announce-check" checked style="accent-color: var(--primary); width:16px; height:16px;">
+                            Automatically publish banner notice to Citizen Portal
                         </label>
 
                         <button type="button" id="apply-bulk-btn" class="primary-btn small-btn"
@@ -339,46 +341,45 @@
                     </div>
 
                     <!-- Custom Govt Announcement Publisher -->
-                    <div class="panel-card">
+                    <div class="panel-card accent-yellow">
                         <h3>📣 Publish Citizen Portal Notice</h3>
-                        <p class="panel-sub">Broadcast announcements, schedule updates, or scheme alerts visible
-                            directly to citizens on `/portal`.</p>
+                        <p class="panel-sub">Broadcast announcements, schedule updates, or scheme alerts visible directly on the Citizen Portal.</p>
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="ann-title">Notice Title</label>
                             <input type="text" id="ann-title" placeholder="e.g. Ration Distribution Extended Till 31st">
                         </div>
 
-                        <div class="form-grid-2" style="margin-bottom: 14px;">
-                            <div class="input-group">
-                                <label for="ann-type">Badge Style</label>
-                                <select id="ann-type">
-                                    <option value="INFO">ℹ️ Info Notice</option>
-                                    <option value="BONUS">🎁 Bonus / Scheme</option>
-                                    <option value="ALERT">⚠️ Urgent Alert</option>
-                                </select>
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label>Badge Style</label>
+                            <input type="hidden" id="ann-type" value="INFO">
+                            <div class="pill-choice-group cols-3" id="ann-type-pills">
+                                <button type="button" class="pill-choice-btn selected" data-val="INFO">ℹ️ Info Notice</button>
+                                <button type="button" class="pill-choice-btn" data-val="BONUS" data-tone="yellow">🎁 Bonus / Scheme</button>
+                                <button type="button" class="pill-choice-btn" data-val="ALERT" data-tone="alert">⚠️ Urgent Alert</button>
                             </div>
-                            <div class="input-group">
-                                <label for="ann-cat">Target Audience</label>
-                                <select id="ann-cat">
-                                    <option value="ALL">All Citizens</option>
-                                    <option value="AAY">AAY Only</option>
-                                    <option value="PHH">PHH Only</option>
-                                    <option value="BPL">BPL Only</option>
-                                    <option value="APL">APL Only</option>
-                                </select>
+                        </div>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label>Target Audience</label>
+                            <input type="hidden" id="ann-cat" value="ALL">
+                            <div class="pill-choice-group" id="ann-cat-pills">
+                                <button type="button" class="pill-choice-btn selected" data-val="ALL">All Citizens</button>
+                                <button type="button" class="pill-choice-btn" data-val="AAY">AAY</button>
+                                <button type="button" class="pill-choice-btn" data-val="PHH">PHH</button>
+                                <button type="button" class="pill-choice-btn" data-val="BPL">BPL</button>
+                                <button type="button" class="pill-choice-btn" data-val="APL">APL</button>
                             </div>
                         </div>
 
                         <div class="input-group" style="margin-bottom: 14px;">
                             <label for="ann-message">Announcement Message</label>
                             <textarea id="ann-message" rows="3"
-                                placeholder="Write the full message for beneficiaries..."
-                                style="padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-family:inherit;"></textarea>
+                                placeholder="Write the full message for beneficiaries..."></textarea>
                         </div>
 
-                        <button type="button" id="publish-ann-btn" class="primary-btn small-btn"
-                            style="width: 100%; background: var(--green);">Publish Announcement</button>
+                        <button type="button" id="publish-ann-btn" class="primary-btn small-btn yellow-btn"
+                            style="width: 100%;">Publish Announcement</button>
                     </div>
                 </div>
 
@@ -894,13 +895,14 @@
                         </div>
 
                         <div class="input-group">
-                            <label for="mod-ben-card">Ration Card Category</label>
-                            <select id="mod-ben-card">
-                                <option value="AAY">AAY (Antyodaya Anna Yojana)</option>
-                                <option value="PHH" selected>PHH (Priority Household)</option>
-                                <option value="BPL">BPL (Below Poverty Line)</option>
-                                <option value="APL">APL (Above Poverty Line)</option>
-                            </select>
+                            <label>Ration Card Category</label>
+                            <input type="hidden" id="mod-ben-card" value="PHH">
+                            <div class="pill-choice-group cols-4" id="ben-card-pills">
+                                <button type="button" class="pill-choice-btn" data-val="AAY" data-tone="yellow">AAY</button>
+                                <button type="button" class="pill-choice-btn selected" data-val="PHH">PHH</button>
+                                <button type="button" class="pill-choice-btn" data-val="BPL">BPL</button>
+                                <button type="button" class="pill-choice-btn" data-val="APL">APL</button>
+                            </div>
                         </div>
 
                         <div class="input-group">
@@ -1212,7 +1214,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v10"></script>
+        <script src="/static/admin.js?v=20261206_v11"></script>
 </body>
 
 </html>

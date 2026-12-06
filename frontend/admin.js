@@ -598,6 +598,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let editingDealerId = null;
 
+    function bindPillGroup(groupId, inputId) {
+        const group = document.getElementById(groupId);
+        const input = document.getElementById(inputId);
+        if (!group || !input) return () => {};
+        const setVal = (val) => {
+            input.value = val;
+            group.querySelectorAll('.pill-choice-btn').forEach(btn => {
+                btn.classList.toggle('selected', btn.getAttribute('data-val') === val);
+            });
+        };
+        group.querySelectorAll('.pill-choice-btn').forEach(btn => {
+            btn.addEventListener('click', () => setVal(btn.getAttribute('data-val')));
+        });
+        return setVal;
+    }
+
+    bindPillGroup('bulk-action-pills', 'bulk-action');
+    bindPillGroup('bulk-cat-pills', 'bulk-category');
+    bindPillGroup('ann-type-pills', 'ann-type');
+    bindPillGroup('ann-cat-pills', 'ann-cat');
+    const setBenCard = bindPillGroup('ben-card-pills', 'mod-ben-card');
+
     function bindStatusToggle(groupId, inputId) {
         const group = document.getElementById(groupId);
         const input = document.getElementById(inputId);
@@ -1441,7 +1463,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         document.getElementById('mod-ben-id').value = bData ? bData.beneficiary_id : '';
         document.getElementById('mod-ben-name').value = bData ? bData.name : '';
-        if (document.getElementById('mod-ben-card')) document.getElementById('mod-ben-card').value = (bData && bData.card_category) ? bData.card_category : 'PHH';
+        setBenCard((bData && bData.card_category) ? bData.card_category : 'PHH');
         if (document.getElementById('mod-ben-phone')) document.getElementById('mod-ben-phone').value = (bData && bData.phone_number) ? bData.phone_number : '';
         if (document.getElementById('mod-ben-address')) document.getElementById('mod-ben-address').value = (bData && bData.address) ? bData.address : '';
         document.getElementById('mod-ben-members').value = bData ? bData.family_members : '1';
