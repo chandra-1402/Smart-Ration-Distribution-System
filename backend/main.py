@@ -90,6 +90,7 @@ def ensure_schema_migrations():
             ("total_dispensed_stock_kg", "FLOAT DEFAULT 0.0"),
             ("dealer_name", "VARCHAR DEFAULT 'Vikram Singh'"),
             ("dealer_shop_id", "VARCHAR DEFAULT 'FPS-JH-01'"),
+            ("hopper_unlocked", "BOOLEAN DEFAULT 0"),
         ]
         for col_name, col_def in ms_migrations:
             if col_name not in ms_cols:
@@ -1268,6 +1269,7 @@ def _build_reconciliation_payload(db: Session) -> dict:
     return {
         "dealer_name": settings.dealer_name or "Vikram Singh",
         "dealer_shop_id": settings.dealer_shop_id or "FPS-JH-01",
+        "hopper_unlocked": bool(settings.hopper_unlocked),
         "machine_capacity_kg": cap,
         "hopper_stock_kg": hopper,
         "free_space_kg": round(max(0.0, cap - hopper), 3),
@@ -1456,18 +1458,47 @@ def refill_hopper_stock(req: StockRefillRequest, db: Session = Depends(get_db)):
 @app.post("/api/dealer/login")
 def dealer_login(req: LoginRequest, db: Session = Depends(get_db)):
     ensure_default_dealer_account(db)
-    user = db.query(models.Admin).filter(models.Admin.email == req.email.strip()).first()
+    settings = get_machine_settings(db)
+    ident = req.email.strip()
+    shop_id = (settings.dealer_shop_id or "FPS-JH-01").strip()
+
+    # Allow login with Dealer Email OR Dealer Shop ID (e.g. FPS-JH-01)
+    if ident.upper() == shop_id.upper():
+        user = db.query(models.Admin).filter(models.Admin.role == "dealer").first()
+    else:
+        user = db.query(models.Admin).filter(models.Admin.email == ident).first()
+
     if not user or not bcrypt.checkpw(req.password.encode("utf-8"), user.password_hash.encode("utf-8")):
-        raise HTTPException(status_code=401, detail="Invalid dealer credentials")
+        raise HTTPException(status_code=401, detail="Invalid Dealer ID or Password")
     if user.role not in ("dealer", "admin"):
         raise HTTPException(status_code=403, detail="Unauthorized role")
-    settings = get_machine_settings(db)
     return {
         "token": "dealer_token_123",
         "role": user.role,
         "dealer_name": settings.dealer_name or "Vikram Singh",
-        "dealer_shop_id": settings.dealer_shop_id or "FPS-JH-01"
+        "dealer_shop_id": shop_id
     }
+
+@app.post("/api/dealer/hopper/unlock")
+def unlock_dealer_hopper(db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    settings.hopper_unlocked = True
+    db.add(models.DealerActionLog(
+        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        dealer_name=settings.dealer_name or "Vikram Singh",
+        action_type="HOPPER_UNLOCK",
+        description="Dealer unlocked machine hopper to fill grain",
+        verification_status="PENDING"
+    ))
+    db.commit()
+    return {"hopper_unlocked": True, "message": "Hopper UNLOCKED. Pour grain and enter quantity."}
+
+@app.post("/api/dealer/hopper/lock")
+def lock_dealer_hopper(db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    settings.hopper_unlocked = False
+    db.commit()
+    return {"hopper_unlocked": False, "message": "Hopper LOCKED."}
 
 @app.get("/api/dealer/overview")
 def get_dealer_overview(db: Session = Depends(get_db)):
@@ -1515,6 +1546,7 @@ def dealer_pour_refill(req: StockRefillRequest, db: Session = Depends(get_db)):
     settings.hopper_stock_kg = new_val
     settings.dealer_reserve_kg = round(max(0.0, reserve - req.added_kg), 3)
     settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
+    settings.hopper_unlocked = False
 
     db.add(models.StockRefillLog(
         added_kg=round(req.added_kg, 3),

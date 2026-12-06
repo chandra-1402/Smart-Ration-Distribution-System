@@ -140,6 +140,7 @@ class MachineSettings(Base):
     dealer_name = Column(String, default="Vikram Singh")
     dealer_shop_id = Column(String, default="FPS-JH-01")
     is_locked = Column(Boolean, default=False)
+    hopper_unlocked = Column(Boolean, default=False)
     lock_reason = Column(String, nullable=True)
     hardware_mode = Column(Boolean, default=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
