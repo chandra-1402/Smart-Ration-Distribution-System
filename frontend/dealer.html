@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>RationSetu — FPS Dealer Portal</title>
+    <link rel="stylesheet" href="/static/dealer.css?v=20261206_v1">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Dealer Login Screen -->
+    <div id="dealer-login-screen" class="dealer-login-screen active">
+        <div class="login-card">
+            <div class="tricolor-bar"></div>
+            <span class="gov-badge">PMGKAY • FAIR PRICE SHOP</span>
+            <h1>Dealer Operations Portal</h1>
+            <p class="subtitle">Manage machine container refills from your allocated government reserve, monitor hardware health, and receive instant low-stock alerts.</p>
+
+            <div class="input-group">
+                <label for="dealer-email">Dealer Email</label>
+                <input type="email" id="dealer-email" value="dealer@smartration.gov">
+            </div>
+            <div class="input-group">
+                <label for="dealer-password">Password</label>
+                <input type="password" id="dealer-password" value="dealer123">
+            </div>
+
+            <button type="button" id="dealer-login-btn" class="primary-btn">LOGIN AS DEALER</button>
+            <div id="dealer-login-error" class="error-msg hidden"></div>
+
+            <div class="links-footer">
+                <a href="/">← Kiosk Machine</a>
+                <span>•</span>
+                <a href="/portal">Citizen Portal</a>
+                <span>•</span>
+                <a href="/admin">Govt Admin →</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dealer Dashboard -->
+    <div id="dealer-dashboard" class="dealer-dashboard hidden">
+        <header class="top-nav">
+            <div class="nav-brand">
+                <div class="brand-emblem">FPS</div>
+                <div>
+                    <h2>RationSetu <span>Dealer Portal</span></h2>
+                    <p id="d-shop-label">Shop Custodian: Loading...</p>
+                </div>
+            </div>
+
+            <div class="nav-actions">
+                <span class="alert-pill" id="d-alert-pill">🔔 0 Alerts</span>
+                <button type="button" id="d-refresh-btn" class="nav-btn secondary">↻ Refresh</button>
+                <a href="/" class="nav-btn link-btn">⚖️ Kiosk</a>
+                <a href="/admin" class="nav-btn secondary" style="text-decoration:none;">Govt Admin</a>
+                <button type="button" id="d-logout-btn" class="nav-btn danger">Logout</button>
+            </div>
+        </header>
+
+        <main class="dealer-container">
+            <!-- Instant Low-Stock / Out-of-Stock Alert Banner -->
+            <div id="d-urgent-banner" class="urgent-banner hidden">
+                <div class="urgent-left">
+                    <span class="urgent-icon">⚠️</span>
+                    <div>
+                        <h3 id="d-urgent-title">Low Machine Stock Alert!</h3>
+                        <p id="d-urgent-msg">-</p>
+                    </div>
+                </div>
+                <button type="button" id="d-urgent-quickfill-btn" class="urgent-action-btn">Refill Now</button>
+            </div>
+
+            <!-- Supply Chain KPI Cards -->
+            <section class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Govt. Issued to Shop</span>
+                    <div class="kpi-val" id="d-govt-issued">0.00 KG</div>
+                    <span class="kpi-note">Total stock allotted for cycle</span>
+                </div>
+                <div class="kpi-card accent-blue">
+                    <span class="kpi-label">Shop Reserve (To Refill)</span>
+                    <div class="kpi-val" id="d-reserve">0.00 KG</div>
+                    <span class="kpi-note">Remaining in godown/sacks</span>
+                </div>
+                <div class="kpi-card accent-saffron">
+                    <span class="kpi-label">Machine Container Stock</span>
+                    <div class="kpi-val" id="d-hopper">0.00 / 50.00 KG</div>
+                    <span class="kpi-note" id="d-hopper-note">Free capacity space: 0.00 KG</span>
+                </div>
+                <div class="kpi-card accent-green">
+                    <span class="kpi-label">Machine Output Dispensed</span>
+                    <div class="kpi-val" id="d-dispensed">0.00 KG</div>
+                    <span class="kpi-note">Verified grain delivered to citizens</span>
+                </div>
+            </section>
+
+            <!-- Primary Operations Grid -->
+            <section class="ops-grid">
+                <!-- Left: Container Capacity Gauge & Refill Form -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <div>
+                            <span class="tag-pill">CONTAINER REFILL</span>
+                            <h3>Pour Grain into Machine Container</h3>
+                        </div>
+                        <span class="cap-badge" id="d-cap-badge">Capacity: 50 KG</span>
+                    </div>
+
+                    <div class="tank-box">
+                        <div class="tank-header">
+                            <span>Current Container Level</span>
+                            <strong id="d-tank-pct">0%</strong>
+                        </div>
+                        <div class="tank-track">
+                            <div class="tank-fill" id="d-tank-fill" style="width: 0%"></div>
+                        </div>
+                        <div class="tank-meta">
+                            <span>Alert Threshold: <strong id="d-threshold-lbl">10.00 KG</strong></span>
+                            <span>Space Left: <strong id="d-free-space">0.00 KG</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="form-row-group">
+                        <div class="input-group">
+                            <label for="d-refill-kg">Quantity to Pour into Container (KG)</label>
+                            <div class="input-btn-row">
+                                <input type="number" id="d-refill-kg" step="0.5" min="0.1" placeholder="e.g. 50">
+                                <button type="button" id="d-fill-max-btn" class="quick-fill-btn">Fill Max Allowed</button>
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="d-refill-note">Batch / Refill Note</label>
+                            <input type="text" id="d-refill-note" value="Container refill from shop reserve" placeholder="e.g. Batch #2 — 50 KG Bag">
+                        </div>
+
+                        <button type="button" id="d-submit-refill-btn" class="primary-btn">⚖️ Pour &amp; Update Machine Stock</button>
+                        <div id="d-refill-feedback" class="feedback-msg hidden"></div>
+                    </div>
+                </div>
+
+                <!-- Right: Machine Hardware Health & Physical Action Logger -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <div>
+                            <span class="tag-pill green">HARDWARE &amp; MAINTENANCE</span>
+                            <h3>Machine Health &amp; Dealer Action Log</h3>
+                        </div>
+                        <span class="status-pill" id="d-machine-online-badge">CHECKING</span>
+                    </div>
+
+                    <div class="hw-mini-grid">
+                        <div class="hw-cell"><span>ESP32</span><strong id="d-hw-esp32">-</strong></div>
+                        <div class="hw-cell"><span>Load Cell</span><strong id="d-hw-loadcell">-</strong></div>
+                        <div class="hw-cell"><span>Servo Gate</span><strong id="d-hw-servo">-</strong></div>
+                        <div class="hw-cell"><span>Mode</span><strong id="d-hw-mode">-</strong></div>
+                    </div>
+
+                    <div class="form-row-group" style="margin-top: 16px;">
+                        <div class="input-group">
+                            <label for="d-act-type">Action Type (Sent to Govt Admin for Verification)</label>
+                            <select id="d-act-type">
+                                <option value="CLEANING">🧹 Container / Gate Cleaning</option>
+                                <option value="TARE_CALIBRATION">⚖️ Load Cell Tare / Calibration Check</option>
+                                <option value="MAINTENANCE">🔧 Routine Hardware Inspection</option>
+                                <option value="ISSUE_REPORT">⚠️ Report Machine / Sensor Issue</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="d-act-desc">Details / Remarks</label>
+                            <input type="text" id="d-act-desc" placeholder="e.g. Cleaned grain chute and verified 0.00 KG tare">
+                        </div>
+
+                        <button type="button" id="d-submit-action-btn" class="secondary-btn">📝 Log Action for Admin Verification</button>
+                        <div id="d-action-feedback" class="feedback-msg hidden"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Notifications & Verification History -->
+            <section class="tables-grid">
+                <!-- Dealer Notifications Feed -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <h3>🔔 Live Notifications &amp; Stock Alerts</h3>
+                        <button type="button" id="d-mark-read-btn" class="mini-btn">Mark All Read</button>
+                    </div>
+                    <div id="d-notifications-list" class="notifications-list"></div>
+                </div>
+
+                <!-- Container Refill Log (with Govt Verification Status) -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <h3>📦 Container Refill Audit (Govt Verification)</h3>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="dealer-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Poured</th>
+                                    <th>Container</th>
+                                    <th>Govt Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="d-refills-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tables-grid">
+                <!-- Logged Dealer Actions -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <h3>🔧 Logged Machine Actions</h3>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="dealer-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Action</th>
+                                    <th>Details</th>
+                                    <th>Govt Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="d-actions-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Recent Shop Output Dispensed -->
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <h3>📤 Machine Output Log (Read-Only)</h3>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="dealer-table">
+                            <thead>
+                                <tr>
+                                    <th>Transaction ID</th>
+                                    <th>Time</th>
+                                    <th>Output Dispensed</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="d-txns-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/dealer.js?v=20261206_v1"></script>
+</body>
+</html>

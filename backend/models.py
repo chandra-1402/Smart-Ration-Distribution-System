@@ -130,13 +130,29 @@ class MachineSettings(Base):
     __tablename__ = "machine_settings"
 
     id = Column(Integer, primary_key=True, index=True)
-    hopper_stock_kg = Column(Float, default=100.0)
-    total_loaded_kg = Column(Float, default=100.0)
-    low_stock_threshold_kg = Column(Float, default=15.0)
+    machine_capacity_kg = Column(Float, default=50.0)
+    hopper_stock_kg = Column(Float, default=50.0)
+    dealer_reserve_kg = Column(Float, default=50.0)
+    govt_issued_total_kg = Column(Float, default=100.0)
+    total_dispensed_stock_kg = Column(Float, default=0.0)
+    total_loaded_kg = Column(Float, default=50.0)
+    low_stock_threshold_kg = Column(Float, default=10.0)
+    dealer_name = Column(String, default="Vikram Singh")
+    dealer_shop_id = Column(String, default="FPS-JH-01")
     is_locked = Column(Boolean, default=False)
     lock_reason = Column(String, nullable=True)
     hardware_mode = Column(Boolean, default=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class GovtStockIssue(Base):
+    __tablename__ = "govt_stock_issues"
+
+    id = Column(Integer, primary_key=True, index=True)
+    issued_kg = Column(Float, nullable=False)
+    dealer_shop_id = Column(String, default="FPS-JH-01")
+    challan_no = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 class StockRefillLog(Base):
     __tablename__ = "stock_refills"
@@ -146,6 +162,35 @@ class StockRefillLog(Base):
     previous_stock = Column(Float, nullable=False)
     new_stock = Column(Float, nullable=False)
     supplier_note = Column(String, nullable=True)
+    dealer_name = Column(String, default="Vikram Singh")
+    dealer_shop_id = Column(String, default="FPS-JH-01")
+    verification_status = Column(String, default="PENDING")  # PENDING, VERIFIED, REJECTED
+    admin_notes = Column(String, nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class DealerActionLog(Base):
+    __tablename__ = "dealer_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dealer_shop_id = Column(String, default="FPS-JH-01")
+    dealer_name = Column(String, default="Vikram Singh")
+    action_type = Column(String, nullable=False)  # MAINTENANCE, TARE_CALIBRATION, CLEANING, ISSUE_REPORT
+    description = Column(String, nullable=False)
+    verification_status = Column(String, default="PENDING")  # PENDING, VERIFIED, FLAGGED
+    admin_notes = Column(String, nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class DealerNotification(Base):
+    __tablename__ = "dealer_notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dealer_shop_id = Column(String, default="FPS-JH-01")
+    alert_type = Column(String, nullable=False)  # LOW_STOCK, OUT_OF_STOCK, GOVT_STOCK_ISSUED, ADMIN_VERIFICATION
+    title = Column(String, nullable=False)
+    message = Column(String, nullable=False)
+    is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class BiometricAuditLog(Base):

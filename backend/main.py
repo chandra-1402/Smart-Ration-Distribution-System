@@ -42,7 +42,7 @@ app.add_middleware(
 async def add_no_cache_headers(request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/static/") or path.startswith("/uploads/") or path in ["/", "/admin", "/user", "/portal", "/beneficiary"]:
+    if path.startswith("/static/") or path.startswith("/uploads/") or path in ["/", "/admin", "/user", "/portal", "/beneficiary", "/dealer"]:
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -80,6 +80,39 @@ def ensure_schema_migrations():
         conn.execute(text("UPDATE beneficiaries SET bonus_quantity = 0.0 WHERE bonus_quantity IS NULL"))
         conn.execute(text("UPDATE beneficiaries SET card_category = 'PHH' WHERE card_category IS NULL"))
         conn.execute(text(f"UPDATE beneficiaries SET current_month_label = '{default_month}' WHERE current_month_label IS NULL"))
+
+        ms_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(machine_settings)")).fetchall()]
+        ms_first_upgrade = ("govt_issued_total_kg" not in ms_cols)
+        ms_migrations = [
+            ("machine_capacity_kg", "FLOAT DEFAULT 50.0"),
+            ("dealer_reserve_kg", "FLOAT DEFAULT 50.0"),
+            ("govt_issued_total_kg", "FLOAT DEFAULT 100.0"),
+            ("total_dispensed_stock_kg", "FLOAT DEFAULT 0.0"),
+            ("dealer_name", "VARCHAR DEFAULT 'Vikram Singh'"),
+            ("dealer_shop_id", "VARCHAR DEFAULT 'FPS-JH-01'"),
+        ]
+        for col_name, col_def in ms_migrations:
+            if col_name not in ms_cols:
+                conn.execute(text(f"ALTER TABLE machine_settings ADD COLUMN {col_name} {col_def}"))
+        conn.execute(text("UPDATE machine_settings SET machine_capacity_kg = 50.0 WHERE machine_capacity_kg IS NULL"))
+        conn.execute(text("UPDATE machine_settings SET total_dispensed_stock_kg = 0.0 WHERE total_dispensed_stock_kg IS NULL"))
+        conn.execute(text("UPDATE machine_settings SET dealer_name = 'Vikram Singh' WHERE dealer_name IS NULL"))
+        conn.execute(text("UPDATE machine_settings SET dealer_shop_id = 'FPS-JH-01' WHERE dealer_shop_id IS NULL"))
+        if ms_first_upgrade:
+            conn.execute(text("UPDATE machine_settings SET machine_capacity_kg = 50.0, hopper_stock_kg = 50.0, dealer_reserve_kg = 50.0, govt_issued_total_kg = 100.0, total_dispensed_stock_kg = 0.0, low_stock_threshold_kg = 10.0"))
+
+        sr_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(stock_refills)")).fetchall()]
+        sr_migrations = [
+            ("dealer_name", "VARCHAR DEFAULT 'Vikram Singh'"),
+            ("dealer_shop_id", "VARCHAR DEFAULT 'FPS-JH-01'"),
+            ("verification_status", "VARCHAR DEFAULT 'PENDING'"),
+            ("admin_notes", "VARCHAR"),
+            ("verified_at", "DATETIME"),
+        ]
+        for col_name, col_def in sr_migrations:
+            if col_name not in sr_cols:
+                conn.execute(text(f"ALTER TABLE stock_refills ADD COLUMN {col_name} {col_def}"))
+        conn.execute(text("UPDATE stock_refills SET verification_status = 'PENDING' WHERE verification_status IS NULL"))
         conn.commit()
 
 def get_machine_settings(db: Session) -> models.MachineSettings:
@@ -88,9 +121,14 @@ def get_machine_settings(db: Session) -> models.MachineSettings:
     if not settings:
         settings = models.MachineSettings(
             id=1,
-            hopper_stock_kg=100.0,
-            total_loaded_kg=100.0,
-            low_stock_threshold_kg=15.0,
+            machine_capacity_kg=50.0,
+            hopper_stock_kg=50.0,
+            dealer_reserve_kg=50.0,
+            govt_issued_total_kg=100.0,
+            total_loaded_kg=50.0,
+            low_stock_threshold_kg=10.0,
+            dealer_name="Vikram Singh",
+            dealer_shop_id="FPS-JH-01",
             is_locked=False,
             hardware_mode=HARDWARE_MODE
         )
@@ -99,10 +137,53 @@ def get_machine_settings(db: Session) -> models.MachineSettings:
         db.refresh(settings)
     return settings
 
+def create_dealer_alert_if_needed(db: Session, settings: models.MachineSettings):
+    """Automatically notify the responsible Dealer immediately when machine container runs low or empty."""
+    stock = round(settings.hopper_stock_kg or 0.0, 3)
+    threshold = round(settings.low_stock_threshold_kg or 10.0, 3)
+    cap = round(settings.machine_capacity_kg or 50.0, 3)
+    shop_id = settings.dealer_shop_id or "FPS-JH-01"
+
+    if stock <= 0:
+        existing = db.query(models.DealerNotification).filter(
+            models.DealerNotification.alert_type == "OUT_OF_STOCK",
+            models.DealerNotification.is_read == False
+        ).first()
+        if not existing:
+            db.add(models.DealerNotification(
+                dealer_shop_id=shop_id,
+                alert_type="OUT_OF_STOCK",
+                title="URGENT: Machine Container Empty (0.00 KG)",
+                message=f"Grain container at {shop_id} has reached 0.00 KG! Dispensing is paused. Refill immediately from your {settings.dealer_reserve_kg:.2f} KG shop reserve."
+            ))
+    elif stock <= threshold:
+        existing = db.query(models.DealerNotification).filter(
+            models.DealerNotification.alert_type == "LOW_STOCK",
+            models.DealerNotification.is_read == False
+        ).first()
+        if not existing:
+            db.add(models.DealerNotification(
+                dealer_shop_id=shop_id,
+                alert_type="LOW_STOCK",
+                title=f"Low Machine Container Alert ({stock:.2f} KG Left)",
+                message=f"Container stock dropped to {stock:.2f} / {cap:.2f} KG (below {threshold:.2f} KG threshold). Please refill from your {settings.dealer_reserve_kg:.2f} KG shop reserve."
+            ))
+
 def deduct_hopper_stock(db: Session, dispensed_kg: float):
-    """Deduct dispensed grain weight from machine silo stock."""
+    """Deduct dispensed grain weight from machine container and trigger dealer alert if running low."""
     settings = get_machine_settings(db)
     settings.hopper_stock_kg = round(max(0.0, (settings.hopper_stock_kg or 0.0) - dispensed_kg), 3)
+    settings.total_dispensed_stock_kg = round((settings.total_dispensed_stock_kg or 0.0) + dispensed_kg, 3)
+    create_dealer_alert_if_needed(db, settings)
+
+def ensure_default_dealer_account(db: Session):
+    """Ensure default Dealer login credentials exist in admins table with role='dealer'."""
+    import bcrypt as _bcrypt
+    dealer = db.query(models.Admin).filter(models.Admin.email == "dealer@smartration.gov").first()
+    if not dealer:
+        pw_hash = _bcrypt.hashpw("dealer123".encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+        db.add(models.Admin(email="dealer@smartration.gov", password_hash=pw_hash, role="dealer"))
+        db.commit()
 
 # Auto-sync schema & beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
 @app.on_event("startup")
@@ -111,6 +192,7 @@ def sync_beneficiary_photos_on_startup():
     try:
         ensure_schema_migrations()
         db = next(get_db())
+        ensure_default_dealer_account(db)
         settings = get_machine_settings(db)
         HARDWARE_MODE = bool(settings.hardware_mode)
 
@@ -318,6 +400,10 @@ def verify_beneficiary(req: VerifyRequest, db: Session = Depends(get_db)):
     if settings.is_locked:
         reason = settings.lock_reason or "Machine temporarily locked for maintenance/inspection."
         raise HTTPException(status_code=403, detail=f"MACHINE LOCKED: {reason}")
+    if (settings.hopper_stock_kg or 0.0) <= 0:
+        create_dealer_alert_if_needed(db, settings)
+        db.commit()
+        raise HTTPException(status_code=400, detail="MACHINE OUT OF STOCK — Responsible Dealer has been notified to refill container.")
 
     beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
@@ -597,6 +683,10 @@ def start_dispensing(req: StartDispenseRequest, background_tasks: BackgroundTask
     if settings.is_locked:
         reason = settings.lock_reason or "Machine locked by administrator."
         raise HTTPException(status_code=403, detail=f"MACHINE LOCKED: {reason}")
+    if (settings.hopper_stock_kg or 0.0) <= 0:
+        create_dealer_alert_if_needed(db, settings)
+        db.commit()
+        raise HTTPException(status_code=400, detail="MACHINE OUT OF STOCK — Responsible Dealer notified to refill container.")
 
     beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
@@ -615,6 +705,14 @@ def start_dispensing(req: StartDispenseRequest, background_tasks: BackgroundTask
         target_weight = round(min(req.requested_quantity, max_allowed), 3)
     else:
         target_weight = max_allowed
+
+    if target_weight > (settings.hopper_stock_kg or 0.0) + 1e-6:
+        create_dealer_alert_if_needed(db, settings)
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Insufficient grain in machine container ({settings.hopper_stock_kg:.2f} KG left). Responsible Dealer notified to refill."
+        )
 
     job_id = f"TXN-{datetime.now().strftime('%Y%m%d%H%M%S')}"
     
@@ -1125,58 +1223,345 @@ def delete_announcement(id: int, db: Session = Depends(get_db)):
     db.commit()
     return {"message": "Deleted announcement"}
 
-# --- Stock Inventory & Refill ---
+# --- Two-Stage Supply Chain Stock Reconciliation, Dealer Portal & Govt Verification ---
 
 class StockRefillRequest(BaseModel):
     added_kg: float
-    supplier_note: Optional[str] = "FCI Godown Refill"
+    supplier_note: Optional[str] = "Refill from Shop Reserve"
 
-@app.get("/api/admin/stock")
-def get_stock_status(db: Session = Depends(get_db)):
+class GovtIssueStockRequest(BaseModel):
+    issued_kg: float
+    challan_no: Optional[str] = "FCI-CHALLAN-01"
+    notes: Optional[str] = "Government FCI Dispatch"
+
+class StockConfigRequest(BaseModel):
+    machine_capacity_kg: float
+    low_stock_threshold_kg: float
+    dealer_name: Optional[str] = None
+    dealer_shop_id: Optional[str] = None
+
+class VerifyDealerEntryRequest(BaseModel):
+    decision: str  # VERIFIED or REJECTED / FLAGGED
+    admin_notes: Optional[str] = None
+
+class DealerActionCreateRequest(BaseModel):
+    action_type: str  # MAINTENANCE, TARE_CALIBRATION, CLEANING, ISSUE_REPORT
+    description: str
+
+def _build_reconciliation_payload(db: Session) -> dict:
     settings = get_machine_settings(db)
-    txns = db.query(models.Transaction).filter(
-        models.Transaction.status == models.TransactionStatus.COMPLETED.value
-    ).all()
-    total_dispensed = round(sum(t.actual_quantity for t in txns), 3)
+    cap = round(settings.machine_capacity_kg or 50.0, 3)
+    hopper = round(settings.hopper_stock_kg or 0.0, 3)
+    reserve = round(settings.dealer_reserve_kg or 0.0, 3)
+    govt_issued = round(settings.govt_issued_total_kg or 0.0, 3)
+    machine_output = round(settings.total_dispensed_stock_kg or 0.0, 3)
+    threshold = round(settings.low_stock_threshold_kg or 10.0, 3)
+
+    accounted_total = round(reserve + hopper + machine_output, 3)
+    variance = round(accounted_total - govt_issued, 3)
+
     refills = db.query(models.StockRefillLog).order_by(models.StockRefillLog.created_at.desc()).all()
-    expected_remaining = round(max(0.0, (settings.total_loaded_kg or 0.0) - total_dispensed), 3)
-    variance = round((settings.hopper_stock_kg or 0.0) - expected_remaining, 3)
+    govt_issues = db.query(models.GovtStockIssue).order_by(models.GovtStockIssue.created_at.desc()).all()
+    actions = db.query(models.DealerActionLog).order_by(models.DealerActionLog.created_at.desc()).all()
+    notifications = db.query(models.DealerNotification).order_by(models.DealerNotification.created_at.desc()).limit(30).all()
 
     return {
-        "hopper_stock_kg": round(settings.hopper_stock_kg or 0.0, 3),
-        "total_loaded_kg": round(settings.total_loaded_kg or 0.0, 3),
-        "total_dispensed_kg": total_dispensed,
-        "expected_stock_kg": expected_remaining,
+        "dealer_name": settings.dealer_name or "Vikram Singh",
+        "dealer_shop_id": settings.dealer_shop_id or "FPS-JH-01",
+        "machine_capacity_kg": cap,
+        "hopper_stock_kg": hopper,
+        "free_space_kg": round(max(0.0, cap - hopper), 3),
+        "dealer_reserve_kg": reserve,
+        "govt_issued_total_kg": govt_issued,
+        "total_dispensed_kg": machine_output,
+        "accounted_total_kg": accounted_total,
         "variance_kg": variance,
-        "low_stock_threshold_kg": round(settings.low_stock_threshold_kg or 15.0, 3),
-        "is_low_stock": (settings.hopper_stock_kg or 0.0) <= (settings.low_stock_threshold_kg or 15.0),
+        "reconciled": abs(variance) < 0.05,
+        "low_stock_threshold_kg": threshold,
+        "is_low_stock": hopper <= threshold,
+        "is_out_of_stock": hopper <= 0,
+        "pending_refills_count": sum(1 for r in refills if (r.verification_status or "PENDING") == "PENDING"),
+        "pending_actions_count": sum(1 for a in actions if (a.verification_status or "PENDING") == "PENDING"),
+        "govt_issues": [{
+            "id": g.id,
+            "issued_kg": g.issued_kg,
+            "dealer_shop_id": g.dealer_shop_id,
+            "challan_no": g.challan_no,
+            "notes": g.notes,
+            "created_at": g.created_at.isoformat()
+        } for g in govt_issues],
         "refills": [{
             "id": r.id,
             "added_kg": r.added_kg,
             "previous_stock": r.previous_stock,
             "new_stock": r.new_stock,
             "supplier_note": r.supplier_note,
+            "dealer_name": r.dealer_name or settings.dealer_name or "Vikram Singh",
+            "dealer_shop_id": r.dealer_shop_id or settings.dealer_shop_id or "FPS-JH-01",
+            "verification_status": r.verification_status or "PENDING",
+            "admin_notes": r.admin_notes,
+            "verified_at": r.verified_at.isoformat() if r.verified_at else None,
             "created_at": r.created_at.isoformat()
-        } for r in refills]
+        } for r in refills],
+        "dealer_actions": [{
+            "id": a.id,
+            "dealer_shop_id": a.dealer_shop_id,
+            "dealer_name": a.dealer_name,
+            "action_type": a.action_type,
+            "description": a.description,
+            "verification_status": a.verification_status,
+            "admin_notes": a.admin_notes,
+            "verified_at": a.verified_at.isoformat() if a.verified_at else None,
+            "created_at": a.created_at.isoformat()
+        } for a in actions],
+        "notifications": [{
+            "id": n.id,
+            "alert_type": n.alert_type,
+            "title": n.title,
+            "message": n.message,
+            "is_read": n.is_read,
+            "created_at": n.created_at.isoformat()
+        } for n in notifications]
     }
+
+@app.get("/api/admin/stock")
+def get_stock_status(db: Session = Depends(get_db)):
+    return _build_reconciliation_payload(db)
+
+@app.post("/api/admin/stock/issue-to-dealer")
+def issue_stock_to_dealer(req: GovtIssueStockRequest, db: Session = Depends(get_db)):
+    if req.issued_kg <= 0:
+        raise HTTPException(status_code=400, detail="Issued quantity must be greater than 0 KG")
+    settings = get_machine_settings(db)
+    settings.dealer_reserve_kg = round((settings.dealer_reserve_kg or 0.0) + req.issued_kg, 3)
+    settings.govt_issued_total_kg = round((settings.govt_issued_total_kg or 0.0) + req.issued_kg, 3)
+    shop_id = settings.dealer_shop_id or "FPS-JH-01"
+
+    db.add(models.GovtStockIssue(
+        issued_kg=round(req.issued_kg, 3),
+        dealer_shop_id=shop_id,
+        challan_no=req.challan_no or "FCI-CHALLAN",
+        notes=req.notes or "Govt Allocation"
+    ))
+    db.add(models.DealerNotification(
+        dealer_shop_id=shop_id,
+        alert_type="GOVT_STOCK_ISSUED",
+        title=f"New Govt Stock Received: +{req.issued_kg:.2f} KG",
+        message=f"Government issued {req.issued_kg:.2f} KG (Challan: {req.challan_no or 'N/A'}) to your Shop Reserve. Current Reserve: {settings.dealer_reserve_kg:.2f} KG."
+    ))
+    db.commit()
+    return {
+        "message": f"Issued +{req.issued_kg:.2f} KG to Dealer {shop_id}. Reserve is now {settings.dealer_reserve_kg:.2f} KG.",
+        "dealer_reserve_kg": settings.dealer_reserve_kg,
+        "govt_issued_total_kg": settings.govt_issued_total_kg
+    }
+
+@app.post("/api/admin/stock/config")
+def update_stock_config(req: StockConfigRequest, db: Session = Depends(get_db)):
+    if req.machine_capacity_kg <= 0:
+        raise HTTPException(status_code=400, detail="Machine capacity must be greater than 0 KG")
+    if req.low_stock_threshold_kg < 0:
+        raise HTTPException(status_code=400, detail="Low stock threshold cannot be negative")
+    settings = get_machine_settings(db)
+    settings.machine_capacity_kg = round(req.machine_capacity_kg, 3)
+    settings.low_stock_threshold_kg = round(req.low_stock_threshold_kg, 3)
+    if req.dealer_name:
+        settings.dealer_name = req.dealer_name.strip()
+    if req.dealer_shop_id:
+        settings.dealer_shop_id = req.dealer_shop_id.strip()
+    create_dealer_alert_if_needed(db, settings)
+    db.commit()
+    return {"message": f"Updated capacity to {settings.machine_capacity_kg:.2f} KG and low-stock alert threshold to {settings.low_stock_threshold_kg:.2f} KG."}
+
+@app.patch("/api/admin/dealer/refills/{id}/verify")
+def verify_dealer_refill(id: int, req: VerifyDealerEntryRequest, db: Session = Depends(get_db)):
+    refill = db.query(models.StockRefillLog).filter(models.StockRefillLog.id == id).first()
+    if not refill:
+        raise HTTPException(status_code=404, detail="Refill record not found")
+
+    decision = req.decision.upper()
+    if decision not in ("VERIFIED", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Decision must be VERIFIED or REJECTED")
+
+    settings = get_machine_settings(db)
+    prev_status = refill.verification_status or "PENDING"
+
+    if decision == "REJECTED" and prev_status != "REJECTED":
+        # Reverse unverified refill from machine container without crediting dealer reserve -> exposes variance/shortage!
+        settings.hopper_stock_kg = round(max(0.0, (settings.hopper_stock_kg or 0.0) - refill.added_kg), 3)
+        db.add(models.DealerNotification(
+            dealer_shop_id=refill.dealer_shop_id or "FPS-JH-01",
+            alert_type="ADMIN_VERIFICATION",
+            title=f"Refill #{refill.id} REJECTED by Govt Admin",
+            message=f"Your logged refill of +{refill.added_kg:.2f} KG was rejected and reversed ({req.admin_notes or 'Physical verification mismatch'})."
+        ))
+    elif decision == "VERIFIED" and prev_status != "VERIFIED":
+        db.add(models.DealerNotification(
+            dealer_shop_id=refill.dealer_shop_id or "FPS-JH-01",
+            alert_type="ADMIN_VERIFICATION",
+            title=f"Refill #{refill.id} Verified by Govt Admin",
+            message=f"Your container refill of +{refill.added_kg:.2f} KG has been verified."
+        ))
+
+    refill.verification_status = decision
+    refill.admin_notes = req.admin_notes
+    refill.verified_at = datetime.utcnow()
+    db.commit()
+    return {"message": f"Refill #{id} marked {decision}.", "verification_status": decision}
+
+@app.patch("/api/admin/dealer/actions/{id}/verify")
+def verify_dealer_action(id: int, req: VerifyDealerEntryRequest, db: Session = Depends(get_db)):
+    act = db.query(models.DealerActionLog).filter(models.DealerActionLog.id == id).first()
+    if not act:
+        raise HTTPException(status_code=404, detail="Dealer action not found")
+    decision = req.decision.upper()
+    if decision not in ("VERIFIED", "FLAGGED"):
+        raise HTTPException(status_code=400, detail="Decision must be VERIFIED or FLAGGED")
+    act.verification_status = decision
+    act.admin_notes = req.admin_notes
+    act.verified_at = datetime.utcnow()
+    db.commit()
+    return {"message": f"Dealer action #{id} marked {decision}."}
 
 @app.post("/api/admin/stock/refill")
 def refill_hopper_stock(req: StockRefillRequest, db: Session = Depends(get_db)):
+    """Direct admin emergency refill (issues to govt total & loads container within capacity)."""
     if req.added_kg <= 0:
         raise HTTPException(status_code=400, detail="Refill amount must be greater than 0 KG")
     settings = get_machine_settings(db)
+    cap = round(settings.machine_capacity_kg or 50.0, 3)
     prev = round(settings.hopper_stock_kg or 0.0, 3)
+    if prev + req.added_kg > cap + 1e-6:
+        raise HTTPException(status_code=400, detail=f"Exceeds machine capacity ({cap:.2f} KG). Max space left: {max(0.0, cap - prev):.2f} KG")
+
     new_val = round(prev + req.added_kg, 3)
     settings.hopper_stock_kg = new_val
+    settings.govt_issued_total_kg = round((settings.govt_issued_total_kg or 0.0) + req.added_kg, 3)
     settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
     db.add(models.StockRefillLog(
         added_kg=round(req.added_kg, 3),
         previous_stock=prev,
         new_stock=new_val,
-        supplier_note=req.supplier_note or "Godown Refill"
+        supplier_note=req.supplier_note or "Admin Direct Refill",
+        dealer_name=settings.dealer_name or "Vikram Singh",
+        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        verification_status="VERIFIED",
+        verified_at=datetime.utcnow()
     ))
     db.commit()
-    return {"message": f"Added +{req.added_kg:.2f} KG to machine silo (Total: {new_val:.2f} KG)", "hopper_stock_kg": new_val}
+    return {"message": f"Added +{req.added_kg:.2f} KG to machine container (Total: {new_val:.2f} KG)", "hopper_stock_kg": new_val}
+
+# --- Dealer Portal Endpoints (/dealer) ---
+
+@app.post("/api/dealer/login")
+def dealer_login(req: LoginRequest, db: Session = Depends(get_db)):
+    ensure_default_dealer_account(db)
+    user = db.query(models.Admin).filter(models.Admin.email == req.email.strip()).first()
+    if not user or not bcrypt.checkpw(req.password.encode("utf-8"), user.password_hash.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Invalid dealer credentials")
+    if user.role not in ("dealer", "admin"):
+        raise HTTPException(status_code=403, detail="Unauthorized role")
+    settings = get_machine_settings(db)
+    return {
+        "token": "dealer_token_123",
+        "role": user.role,
+        "dealer_name": settings.dealer_name or "Vikram Singh",
+        "dealer_shop_id": settings.dealer_shop_id or "FPS-JH-01"
+    }
+
+@app.get("/api/dealer/overview")
+def get_dealer_overview(db: Session = Depends(get_db)):
+    data = _build_reconciliation_payload(db)
+    machine_info = get_machine_status(db)
+    diagnostics = get_hardware_diagnostics()
+    txns = db.query(models.Transaction).order_by(models.Transaction.created_at.desc()).limit(25).all()
+    unread_alerts = [n for n in data["notifications"] if not n["is_read"]]
+    data.update({
+        "machine": machine_info,
+        "diagnostics": diagnostics,
+        "unread_alerts_count": len(unread_alerts),
+        "recent_transactions": [{
+            "transaction_id": t.transaction_id,
+            "target_quantity": round(t.target_quantity, 3),
+            "actual_quantity": round(t.actual_quantity, 3),
+            "status": t.status,
+            "created_at": t.created_at.isoformat()
+        } for t in txns]
+    })
+    return data
+
+@app.post("/api/dealer/refill")
+def dealer_pour_refill(req: StockRefillRequest, db: Session = Depends(get_db)):
+    if req.added_kg <= 0:
+        raise HTTPException(status_code=400, detail="Refill amount must be greater than 0 KG.")
+    settings = get_machine_settings(db)
+    cap = round(settings.machine_capacity_kg or 50.0, 3)
+    prev = round(settings.hopper_stock_kg or 0.0, 3)
+    reserve = round(settings.dealer_reserve_kg or 0.0, 3)
+    free_space = round(max(0.0, cap - prev), 3)
+
+    if req.added_kg > reserve + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot pour {req.added_kg:.2f} KG — your Shop Reserve only has {reserve:.2f} KG left. Request Govt stock issuance first."
+        )
+    if req.added_kg > free_space + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Exceeds machine capacity ({cap:.2f} KG)! Available space in container is {free_space:.2f} KG."
+        )
+
+    new_val = round(prev + req.added_kg, 3)
+    settings.hopper_stock_kg = new_val
+    settings.dealer_reserve_kg = round(max(0.0, reserve - req.added_kg), 3)
+    settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
+
+    db.add(models.StockRefillLog(
+        added_kg=round(req.added_kg, 3),
+        previous_stock=prev,
+        new_stock=new_val,
+        supplier_note=req.supplier_note or "Dealer Pour-In from Reserve",
+        dealer_name=settings.dealer_name or "Vikram Singh",
+        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        verification_status="PENDING"
+    ))
+
+    # Automatically resolve active low/out-of-stock notifications once topped above threshold
+    if new_val > (settings.low_stock_threshold_kg or 10.0):
+        db.query(models.DealerNotification).filter(
+            models.DealerNotification.alert_type.in_(["LOW_STOCK", "OUT_OF_STOCK"]),
+            models.DealerNotification.is_read == False
+        ).update({"is_read": True}, synchronize_session=False)
+
+    db.commit()
+    return {
+        "message": f"Refilled +{req.added_kg:.2f} KG into Machine Container! Pending Govt Admin verification.",
+        "hopper_stock_kg": new_val,
+        "dealer_reserve_kg": settings.dealer_reserve_kg
+    }
+
+@app.post("/api/dealer/actions")
+def log_dealer_action(req: DealerActionCreateRequest, db: Session = Depends(get_db)):
+    if not req.description.strip():
+        raise HTTPException(status_code=400, detail="Action description is required.")
+    settings = get_machine_settings(db)
+    db.add(models.DealerActionLog(
+        dealer_shop_id=settings.dealer_shop_id or "FPS-JH-01",
+        dealer_name=settings.dealer_name or "Vikram Singh",
+        action_type=req.action_type,
+        description=req.description.strip(),
+        verification_status="PENDING"
+    ))
+    db.commit()
+    return {"message": "Action logged and sent to Government Admin for verification."}
+
+@app.post("/api/dealer/notifications/mark-read")
+def mark_dealer_notifications_read(db: Session = Depends(get_db)):
+    db.query(models.DealerNotification).filter(models.DealerNotification.is_read == False).update(
+        {"is_read": True}, synchronize_session=False
+    )
+    db.commit()
+    return {"message": "Notifications marked as read"}
 
 # --- Biometric Security Audit Logs ---
 
@@ -1542,6 +1927,16 @@ def serve_portal_subpath(path: str):
 @app.head("/beneficiary")
 def serve_portal_base():
     return FileResponse(os.path.join(static_dir, "portal.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/dealer/{path:path}")
+@app.head("/dealer/{path:path}")
+def serve_dealer_subpath(path: str):
+    return FileResponse(os.path.join(static_dir, "dealer.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/dealer")
+@app.head("/dealer")
+def serve_dealer_base():
+    return FileResponse(os.path.join(static_dir, "dealer.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 @app.get("/user")
 @app.head("/user")

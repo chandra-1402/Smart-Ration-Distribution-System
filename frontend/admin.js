@@ -485,18 +485,41 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' });
             const d = await res.json();
-            document.getElementById('stock-current-kg').textContent = `${d.hopper_stock_kg.toFixed(2)} KG`;
-            document.getElementById('stock-loaded-kg').textContent = `${d.total_loaded_kg.toFixed(2)} KG`;
+
+            const custEl = document.getElementById('stock-dealer-custodian');
+            if (custEl) custEl.textContent = `Responsible Dealer: ${d.dealer_name} (${d.dealer_shop_id})`;
+
+            document.getElementById('stock-current-kg').textContent = `${d.hopper_stock_kg.toFixed(2)} / ${d.machine_capacity_kg.toFixed(2)} KG`;
+            document.getElementById('stock-govt-issued-kg').textContent = `${d.govt_issued_total_kg.toFixed(2)} KG`;
+            document.getElementById('stock-reserve-kg').textContent = `${d.dealer_reserve_kg.toFixed(2)} KG`;
+            document.getElementById('stock-in-machine-kg').textContent = `${d.hopper_stock_kg.toFixed(2)} KG`;
             document.getElementById('stock-dispensed-kg').textContent = `${d.total_dispensed_kg.toFixed(2)} KG`;
-            document.getElementById('stock-expected-kg').textContent = `${d.expected_stock_kg.toFixed(2)} KG`;
             document.getElementById('stock-variance-kg').textContent = `${d.variance_kg >= 0 ? '+' : ''}${d.variance_kg.toFixed(2)} KG`;
+
+            const recBadge = document.getElementById('stock-reconcile-badge');
+            if (recBadge) {
+                if (d.reconciled) {
+                    recBadge.textContent = `✅ 100% RECONCILED (${d.accounted_total_kg.toFixed(2)} / ${d.govt_issued_total_kg.toFixed(2)} KG)`;
+                    recBadge.style.background = '#dcfce7';
+                    recBadge.style.color = '#15803d';
+                } else {
+                    recBadge.textContent = `⚠️ DISCREPANCY (${d.variance_kg.toFixed(2)} KG Variance)`;
+                    recBadge.style.background = '#fee2e2';
+                    recBadge.style.color = '#dc2626';
+                }
+            }
+
+            if (document.getElementById('cfg-cap-input')) document.getElementById('cfg-cap-input').value = d.machine_capacity_kg;
+            if (document.getElementById('cfg-thresh-input')) document.getElementById('cfg-thresh-input').value = d.low_stock_threshold_kg;
+            if (document.getElementById('cfg-dealer-name')) document.getElementById('cfg-dealer-name').value = d.dealer_name;
+            if (document.getElementById('cfg-shop-id')) document.getElementById('cfg-shop-id').value = d.dealer_shop_id;
 
             const badge = document.getElementById('stock-health-badge');
             const gauge = document.getElementById('stock-gauge-fill');
-            const pct = d.total_loaded_kg > 0 ? Math.min(100, (d.hopper_stock_kg / d.total_loaded_kg) * 100) : 0;
+            const pct = d.machine_capacity_kg > 0 ? Math.min(100, (d.hopper_stock_kg / d.machine_capacity_kg) * 100) : 0;
             gauge.style.width = `${pct}%`;
             if (d.is_low_stock) {
-                badge.textContent = 'LOW STOCK ALERT';
+                badge.textContent = d.is_out_of_stock ? 'OUT OF STOCK (DEALER NOTIFIED)' : 'LOW STOCK (DEALER NOTIFIED)';
                 badge.style.background = '#fee2e2';
                 badge.style.color = '#dc2626';
                 gauge.className = 'stacked-seg seg-red';
@@ -507,42 +530,130 @@ document.addEventListener('DOMContentLoaded', () => {
                 gauge.className = 'stacked-seg seg-green';
             }
 
+            // Refills Verification Table
             const tbody = document.getElementById('stock-refills-list');
             tbody.innerHTML = '';
             if (d.refills.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No refills logged yet. Default initial container stock: 100.00 KG.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">No dealer refills logged yet.</td></tr>`;
             } else {
                 d.refills.forEach(r => {
                     const tr = document.createElement('tr');
+                    const vStatus = r.verification_status || 'PENDING';
+                    const vStyle = vStatus === 'VERIFIED' ? 'tier-BPL' : (vStatus === 'REJECTED' ? 'tier-AAY' : 'tier-PHH');
+                    const rejectExtra = vStatus === 'REJECTED' ? 'background:#fee2e2; color:#dc2626; border-color:#fca5a5;' : '';
+                    const btnsHtml = vStatus === 'PENDING'
+                        ? `<div class="row-actions">
+                             <button type="button" class="tbl-btn edit verify-refill-btn" data-id="${r.id}" data-dec="VERIFIED">✓ Verify</button>
+                             <button type="button" class="tbl-btn del verify-refill-btn" data-id="${r.id}" data-dec="REJECTED">✕ Reject</button>
+                           </div>`
+                        : `<span style="font-size:12px; color:var(--text-muted);">${r.admin_notes || vStatus}</span>`;
                     tr.innerHTML = `
                         <td>${new Date(r.created_at).toLocaleString()}</td>
+                        <td><strong>${r.dealer_name}</strong><div style="font-size:11px; color:var(--text-muted);">${r.dealer_shop_id}</div></td>
                         <td style="color:var(--success); font-weight:700;">+${r.added_kg.toFixed(2)} KG</td>
-                        <td>${r.previous_stock.toFixed(2)} KG</td>
-                        <td><strong>${r.new_stock.toFixed(2)} KG</strong></td>
+                        <td>${r.previous_stock.toFixed(1)} → <strong>${r.new_stock.toFixed(1)} KG</strong></td>
                         <td>${r.supplier_note || '-'}</td>
+                        <td><span class="card-tier-badge ${vStyle}" style="${rejectExtra}">${vStatus}</span></td>
+                        <td>${btnsHtml}</td>
                     `;
                     tbody.appendChild(tr);
                 });
+                tbody.querySelectorAll('.verify-refill-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const dec = btn.getAttribute('data-dec');
+                        let note = dec === 'VERIFIED' ? 'Verified by Govt Admin' : prompt('Reason for rejecting refill (stock will be reversed):', 'Physical count mismatch');
+                        if (note === null) return;
+                        const rRes = await fetch(`/api/admin/dealer/refills/${btn.getAttribute('data-id')}/verify`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ decision: dec, admin_notes: note })
+                        });
+                        if (rRes.ok) { loadStockView(); loadDashboard(); }
+                    });
+                });
+            }
+
+            // Dealer Maintenance Actions Verification Table
+            const actBody = document.getElementById('dealer-actions-list');
+            if (actBody) {
+                actBody.innerHTML = '';
+                if (!d.dealer_actions || d.dealer_actions.length === 0) {
+                    actBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No dealer maintenance actions logged yet.</td></tr>`;
+                } else {
+                    d.dealer_actions.forEach(a => {
+                        const tr = document.createElement('tr');
+                        const vStatus = a.verification_status || 'PENDING';
+                        const vBtns = vStatus === 'PENDING'
+                            ? `<div class="row-actions">
+                                 <button type="button" class="tbl-btn edit verify-act-btn" data-id="${a.id}" data-dec="VERIFIED">✓ Verify</button>
+                                 <button type="button" class="tbl-btn del verify-act-btn" data-id="${a.id}" data-dec="FLAGGED">⚑ Flag</button>
+                               </div>`
+                            : `<span style="font-size:12px; color:var(--text-muted);">${vStatus}</span>`;
+                        tr.innerHTML = `
+                            <td>${new Date(a.created_at).toLocaleString()}</td>
+                            <td>${a.dealer_name} (${a.dealer_shop_id})</td>
+                            <td><strong>${a.action_type}</strong></td>
+                            <td>${a.description}</td>
+                            <td><span class="card-tier-badge ${vStatus === 'VERIFIED' ? 'tier-BPL' : (vStatus === 'FLAGGED' ? 'tier-AAY' : 'tier-PHH')}">${vStatus}</span></td>
+                            <td>${vBtns}</td>
+                        `;
+                        actBody.appendChild(tr);
+                    });
+                    actBody.querySelectorAll('.verify-act-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const dec = btn.getAttribute('data-dec');
+                            const aRes = await fetch(`/api/admin/dealer/actions/${btn.getAttribute('data-id')}/verify`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ decision: dec, admin_notes: `Reviewed by Admin` })
+                            });
+                            if (aRes.ok) loadStockView();
+                        });
+                    });
+                }
             }
         } catch(e) { console.error(e); }
     }
 
-    const submitRefillBtn = document.getElementById('submit-refill-btn');
-    if (submitRefillBtn) {
-        submitRefillBtn.addEventListener('click', async () => {
-            const added_kg = parseFloat(document.getElementById('refill-kg-input').value);
-            const supplier_note = document.getElementById('refill-note-input').value.trim();
-            if (isNaN(added_kg) || added_kg <= 0) { alert('Enter valid KG > 0'); return; }
-            const res = await fetch('/api/admin/stock/refill', {
+    const submitIssueBtn = document.getElementById('submit-issue-btn');
+    if (submitIssueBtn) {
+        submitIssueBtn.addEventListener('click', async () => {
+            const issued_kg = parseFloat(document.getElementById('issue-kg-input').value);
+            const challan_no = document.getElementById('issue-challan-input').value.trim();
+            const notes = document.getElementById('issue-note-input').value.trim();
+            if (isNaN(issued_kg) || issued_kg <= 0) { alert('Enter valid KG > 0'); return; }
+            const res = await fetch('/api/admin/stock/issue-to-dealer', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ added_kg, supplier_note })
+                body: JSON.stringify({ issued_kg, challan_no, notes })
             });
             const data = await res.json();
             if (res.ok) {
                 alert(data.message);
                 loadStockView();
                 loadDashboard();
+            } else {
+                alert('Error: ' + (data.detail || 'Failed'));
+            }
+        });
+    }
+
+    const saveStockCfgBtn = document.getElementById('save-stock-cfg-btn');
+    if (saveStockCfgBtn) {
+        saveStockCfgBtn.addEventListener('click', async () => {
+            const machine_capacity_kg = parseFloat(document.getElementById('cfg-cap-input').value);
+            const low_stock_threshold_kg = parseFloat(document.getElementById('cfg-thresh-input').value);
+            const dealer_name = document.getElementById('cfg-dealer-name').value.trim();
+            const dealer_shop_id = document.getElementById('cfg-shop-id').value.trim();
+            const res = await fetch('/api/admin/stock/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ machine_capacity_kg, low_stock_threshold_kg, dealer_name, dealer_shop_id })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                loadStockView();
             }
         });
     }
