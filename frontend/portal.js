@@ -51,6 +51,9 @@ document.addEventListener('DOMContentLoaded', () => {
         currentBeneficiaryId = null;
         currentData = null;
         sessionStorage.removeItem('rationsetu_portal_id');
+        if (window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+        }
         dashboardScreen.classList.add('hidden');
         loginScreen.classList.add('active');
         loginError.classList.add('hidden');
