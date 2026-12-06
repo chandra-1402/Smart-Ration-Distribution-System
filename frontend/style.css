@@ -129,17 +129,17 @@ body {
     width: 10px;
 }
 
-.boot-title-letters span:nth-child(1)  { animation-delay: 0.58s; }
-.boot-title-letters span:nth-child(2)  { animation-delay: 0.64s; }
-.boot-title-letters span:nth-child(3)  { animation-delay: 0.70s; }
-.boot-title-letters span:nth-child(4)  { animation-delay: 0.76s; }
-.boot-title-letters span:nth-child(5)  { animation-delay: 0.82s; }
-.boot-title-letters span:nth-child(6)  { animation-delay: 0.88s; }
-.boot-title-letters span:nth-child(7)  { animation-delay: 0.92s; }
-.boot-title-letters span:nth-child(8)  { animation-delay: 0.96s; }
-.boot-title-letters span:nth-child(9)  { animation-delay: 1.02s; }
-.boot-title-letters span:nth-child(10) { animation-delay: 1.08s; }
-.boot-title-letters span:nth-child(11) { animation-delay: 1.14s; }
+.boot-title-letters span:nth-child(1)  { animation-delay: 0.85s; }
+.boot-title-letters span:nth-child(2)  { animation-delay: 0.96s; }
+.boot-title-letters span:nth-child(3)  { animation-delay: 1.07s; }
+.boot-title-letters span:nth-child(4)  { animation-delay: 1.18s; }
+.boot-title-letters span:nth-child(5)  { animation-delay: 1.29s; }
+.boot-title-letters span:nth-child(6)  { animation-delay: 1.40s; }
+.boot-title-letters span:nth-child(7)  { animation-delay: 1.48s; }
+.boot-title-letters span:nth-child(8)  { animation-delay: 1.56s; }
+.boot-title-letters span:nth-child(9)  { animation-delay: 1.67s; }
+.boot-title-letters span:nth-child(10) { animation-delay: 1.78s; }
+.boot-title-letters span:nth-child(11) { animation-delay: 1.89s; }
 
 .boot-subtitle {
     font-size: 13px;
@@ -149,7 +149,7 @@ body {
     text-transform: uppercase;
     opacity: 0;
     transform: translateY(8px);
-    animation: bootFadeUp 0.45s ease forwards 1.32s;
+    animation: bootFadeUp 0.55s ease forwards 2.15s;
 }
 
 .boot-progress-track {
@@ -160,7 +160,7 @@ body {
     overflow: hidden;
     margin-top: 22px;
     opacity: 0;
-    animation: bootFadeUp 0.3s ease forwards 0.6s;
+    animation: bootFadeUp 0.35s ease forwards 0.7s;
 }
 
 .boot-progress-fill {
@@ -168,7 +168,7 @@ body {
     height: 100%;
     border-radius: 999px;
     background: linear-gradient(90deg, var(--primary) 0%, var(--yellow) 100%);
-    animation: bootProgressSweep 1.75s cubic-bezier(0.25, 0.8, 0.25, 1) forwards 0.65s;
+    animation: bootProgressSweep 3.2s cubic-bezier(0.25, 0.8, 0.25, 1) forwards 0.75s;
 }
 
 @keyframes bootLogoPop {

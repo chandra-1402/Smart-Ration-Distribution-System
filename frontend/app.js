@@ -951,7 +951,7 @@ document.addEventListener('DOMContentLoaded', () => {
         speakText(getScreenVoiceCommand('verification'));
     });
 
-    // Startup Boot Splash Sequence -> reveal Kiosk dashboard after animation (~2.45s)
+    // Startup Boot Splash Sequence -> reveal Kiosk dashboard after 4.0s
     const bootSplash = document.getElementById('kiosk-boot-splash');
     if (bootSplash) {
         setTimeout(() => {
@@ -959,6 +959,6 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
                 bootSplash.style.display = 'none';
             }, 520);
-        }, 2450);
+        }, 4000);
     }
 });
