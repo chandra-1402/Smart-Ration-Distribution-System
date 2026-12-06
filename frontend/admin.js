@@ -27,6 +27,25 @@ document.addEventListener('DOMContentLoaded', () => {
     let modalMembersList = [];
     let currentMachineState = { is_locked: false, hardware_mode: true };
 
+    function formatDateTime(isoStr) {
+        if (!isoStr) return '-';
+        try {
+            const normalized = /(Z|[+-]\d{2}:\d{2})$/.test(isoStr) ? isoStr : `${isoStr}Z`;
+            return new Date(normalized).toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            });
+        } catch (e) {
+            return isoStr;
+        }
+    }
+
     function setDrawerOpen(open) {
         if (!navDrawer || !drawerBackdrop) return;
         navDrawer.classList.toggle('open', open);
@@ -459,7 +478,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 csvRows.push(headers.join(','));
                 
                 for (const row of data) {
-                    const dateStr = new Date(row.created_at).toLocaleString().replace(/,/g, '');
+                    const dateStr = formatDateTime(row.created_at).replace(/,/g, '');
                     const values = [
                         row.transaction_id,
                         row.beneficiary_id,
@@ -495,7 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         data.forEach(t => {
-            const dateStr = new Date(t.created_at).toLocaleString();
+            const dateStr = formatDateTime(t.created_at);
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>${t.transaction_id}</td>
@@ -969,7 +988,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     issues.forEach(g => {
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
-                            <td>${new Date(g.created_at).toLocaleString()}</td>
+                            <td>${formatDateTime(g.created_at)}</td>
                             <td><strong>${g.challan_no || '-'}</strong></td>
                             <td><strong>${g.dealer_name || 'Dealer'}</strong><div style="font-size:11px; color:var(--text-muted);">${g.dealer_shop_id}</div></td>
                             <td style="color:#15803d; font-weight:700;">+${g.issued_kg.toFixed(2)} KG</td>
@@ -998,7 +1017,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            </div>`
                         : `<span style="font-size:12px; color:var(--text-muted);">${r.admin_notes || vStatus}</span>`;
                     tr.innerHTML = `
-                        <td>${new Date(r.created_at).toLocaleString()}</td>
+                        <td>${formatDateTime(r.created_at)}</td>
                         <td><strong>${r.dealer_name}</strong><div style="font-size:11px; color:var(--text-muted);">${r.dealer_shop_id}</div></td>
                         <td style="color:var(--success); font-weight:700;">+${r.added_kg.toFixed(2)} KG</td>
                         <td>${r.previous_stock.toFixed(1)} → <strong>${r.new_stock.toFixed(1)} KG</strong></td>
@@ -1040,7 +1059,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                </div>`
                             : `<span style="font-size:12px; color:var(--text-muted);">${vStatus}</span>`;
                         tr.innerHTML = `
-                            <td>${new Date(a.created_at).toLocaleString()}</td>
+                            <td>${formatDateTime(a.created_at)}</td>
                             <td>${a.dealer_name} (${a.dealer_shop_id})</td>
                             <td><strong>${a.action_type}</strong></td>
                             <td>${a.description}</td>
@@ -1106,7 +1125,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : `<span style="font-size:11px; color:var(--text-muted);">No Img</span>`;
                 tr.innerHTML = `
                     <td>${imgHtml}</td>
-                    <td>${new Date(l.created_at).toLocaleString()}</td>
+                    <td>${formatDateTime(l.created_at)}</td>
                     <td><strong>${l.beneficiary_id}</strong><div style="font-size:11.5px; color:var(--text-muted);">${l.attempted_name || ''}</div></td>
                     <td><span class="card-tier-badge ${l.matched ? 'tier-BPL' : 'tier-AAY'}" style="${!l.matched ? 'background:#fee2e2; color:#dc2626; border-color:#fca5a5;' : ''}">${l.matched ? 'VERIFIED' : 'MISMATCH'}</span></td>
                     <td>${l.confidence.toFixed(1)}%</td>
