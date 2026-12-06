@@ -311,8 +311,6 @@ def ensure_initial_seed_data(db: Session):
             {"beneficiary_id": "JH1003", "name": "Arif", "family_members": 1, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1003_registered.jpg"},
             {"beneficiary_id": "JH1004", "name": "Anjali", "family_members": 3, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1004_registered.jpg"},
         ]
-        if os.path.exists(os.path.join(FACES_DIR, "Jh1005_registered.jpg")):
-            defaults.append({"beneficiary_id": "Jh1005", "name": "Bhalu", "family_members": 1, "monthly_entitlement": 5.0, "photo_url": "/uploads/faces/Jh1005_registered.jpg"})
 
         for item in defaults:
             disk_file = os.path.join(FACES_DIR, f"{item['beneficiary_id']}_registered.jpg")
