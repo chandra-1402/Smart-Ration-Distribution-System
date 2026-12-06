@@ -6,133 +6,150 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>RationSetu — Smart Ration Distribution System</title>
+    <title>RationSetu — Smart Ration Distribution Machine</title>
     <link rel="icon" type="image/png" href="/static/rationsetu-logo.png">
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v5">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v6">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
 </head>
 <body>
+    <!-- Full-Screen Landscape Tablet Machine Header -->
+    <header class="kiosk-topbar">
+        <div class="kiosk-brand">
+            <img src="/static/rationsetu-logo.png" alt="Ration Setu" class="kiosk-top-logo">
+            <div>
+                <div class="kiosk-brand-title">RATIONSETU</div>
+                <div class="kiosk-brand-sub">SMART RATION DISTRIBUTION SYSTEM</div>
+            </div>
+        </div>
+        <div class="kiosk-top-right">
+            <span class="kiosk-govt-pill">GOVT. OF INDIA</span>
+            <span class="kiosk-ready-pill"><i class="ready-dot"></i> MACHINE READY</span>
+            <a href="/portal" class="kiosk-portal-btn">📊 Citizen Portal</a>
+        </div>
+    </header>
+
     <div id="app">
-        <!-- Verification Screen -->
+        <!-- 1. Verification Screen (Tablet Side-by-Side) -->
         <section id="verification-screen" class="screen active">
-            <div class="card">
-                <div class="header">
-                    <img src="/static/rationsetu-logo.png" alt="Ration Setu" style="width: 78px; height: 78px; border-radius: 50%; background: #fff; padding: 3px; border: 2px solid #86efac; box-shadow: 0 4px 12px rgba(21,128,61,0.14); margin: 0 auto 10px; display: block;">
-                    <span class="pmgkay-badge">Govt. of India</span>
-                    <h1>RATIONSETU</h1>
-                    <h2>SMART RATION DISTRIBUTION SYSTEM</h2>
-                    <p class="subtitle">Transparent &bull; Accurate &bull; Automated</p>
-                </div>
-                
-                <div class="input-group" style="margin-bottom: 14px;">
-                    <label for="beneficiary-id">Ration / Beneficiary ID</label>
-                    <input type="text" id="beneficiary-id" inputmode="none" autocomplete="off" placeholder="Tap keys below to enter Beneficiary ID">
-                </div>
+            <div class="card tablet-split-card">
+                <div class="tablet-pane tablet-left-pane">
+                    <span class="step-badge">STEP 1 • IDENTIFY BENEFICIARY</span>
+                    <h2 class="pane-title">Enter Your Ration ID</h2>
+                    <p class="pane-sub">Use the touchscreen keyboard to enter your beneficiary ID and start ration collection.</p>
 
-                <!-- Built-In Touchscreen Keyboard (Alphanumeric) -->
-                <div id="kiosk-alpha-kbd" class="kiosk-keyboard" aria-label="On-screen keyboard">
-                    <div class="kbd-row">
-                        <button type="button" class="kbd-key key-num" data-key="1">1</button>
-                        <button type="button" class="kbd-key key-num" data-key="2">2</button>
-                        <button type="button" class="kbd-key key-num" data-key="3">3</button>
-                        <button type="button" class="kbd-key key-num" data-key="4">4</button>
-                        <button type="button" class="kbd-key key-num" data-key="5">5</button>
-                        <button type="button" class="kbd-key key-num" data-key="6">6</button>
-                        <button type="button" class="kbd-key key-num" data-key="7">7</button>
-                        <button type="button" class="kbd-key key-num" data-key="8">8</button>
-                        <button type="button" class="kbd-key key-num" data-key="9">9</button>
-                        <button type="button" class="kbd-key key-num" data-key="0">0</button>
+                    <div class="input-group" style="margin-bottom: 18px;">
+                        <label for="beneficiary-id">Ration / Beneficiary ID</label>
+                        <input type="text" id="beneficiary-id" inputmode="none" autocomplete="off" placeholder="Tap keys → (e.g. JH1001)">
                     </div>
-                    <div class="kbd-row">
-                        <button type="button" class="kbd-key" data-key="Q">Q</button>
-                        <button type="button" class="kbd-key" data-key="W">W</button>
-                        <button type="button" class="kbd-key" data-key="E">E</button>
-                        <button type="button" class="kbd-key" data-key="R">R</button>
-                        <button type="button" class="kbd-key" data-key="T">T</button>
-                        <button type="button" class="kbd-key" data-key="Y">Y</button>
-                        <button type="button" class="kbd-key" data-key="U">U</button>
-                        <button type="button" class="kbd-key" data-key="I">I</button>
-                        <button type="button" class="kbd-key" data-key="O">O</button>
-                        <button type="button" class="kbd-key" data-key="P">P</button>
-                    </div>
-                    <div class="kbd-row" style="padding: 0 12px;">
-                        <button type="button" class="kbd-key" data-key="A">A</button>
-                        <button type="button" class="kbd-key" data-key="S">S</button>
-                        <button type="button" class="kbd-key" data-key="D">D</button>
-                        <button type="button" class="kbd-key" data-key="F">F</button>
-                        <button type="button" class="kbd-key" data-key="G">G</button>
-                        <button type="button" class="kbd-key" data-key="H">H</button>
-                        <button type="button" class="kbd-key" data-key="J">J</button>
-                        <button type="button" class="kbd-key" data-key="K">K</button>
-                        <button type="button" class="kbd-key" data-key="L">L</button>
-                    </div>
-                    <div class="kbd-row">
-                        <button type="button" class="kbd-key key-clear" data-key="CLEAR">Clear</button>
-                        <button type="button" class="kbd-key" data-key="Z">Z</button>
-                        <button type="button" class="kbd-key" data-key="X">X</button>
-                        <button type="button" class="kbd-key" data-key="C">C</button>
-                        <button type="button" class="kbd-key" data-key="V">V</button>
-                        <button type="button" class="kbd-key" data-key="B">B</button>
-                        <button type="button" class="kbd-key" data-key="N">N</button>
-                        <button type="button" class="kbd-key" data-key="M">M</button>
-                        <button type="button" class="kbd-key key-back" data-key="BACKSPACE">⌫</button>
+
+                    <button id="verify-btn" class="primary-btn">VERIFY &amp; START →</button>
+                    <div id="verify-error" class="error-msg hidden"></div>
+
+                    <div class="kiosk-steps-strip">
+                        <span class="active-step">1. Enter ID</span>
+                        <span>→</span>
+                        <span>2. Face Check</span>
+                        <span>→</span>
+                        <span>3. Collect Grain</span>
                     </div>
                 </div>
 
-                <button id="verify-btn" class="primary-btn">VERIFY & START</button>
-
-                <div class="kiosk-nav-links">
-                    <a href="/portal" class="portal-shortcut-link">📊 Check Quota, Past History &amp; Set Monthly Limit →</a>
+                <div class="tablet-pane tablet-right-pane">
+                    <div class="kbd-header-label">TOUCHSCREEN KEYBOARD</div>
+                    <div id="kiosk-alpha-kbd" class="kiosk-keyboard" aria-label="On-screen keyboard">
+                        <div class="kbd-row">
+                            <button type="button" class="kbd-key key-num" data-key="1">1</button>
+                            <button type="button" class="kbd-key key-num" data-key="2">2</button>
+                            <button type="button" class="kbd-key key-num" data-key="3">3</button>
+                            <button type="button" class="kbd-key key-num" data-key="4">4</button>
+                            <button type="button" class="kbd-key key-num" data-key="5">5</button>
+                            <button type="button" class="kbd-key key-num" data-key="6">6</button>
+                            <button type="button" class="kbd-key key-num" data-key="7">7</button>
+                            <button type="button" class="kbd-key key-num" data-key="8">8</button>
+                            <button type="button" class="kbd-key key-num" data-key="9">9</button>
+                            <button type="button" class="kbd-key key-num" data-key="0">0</button>
+                        </div>
+                        <div class="kbd-row">
+                            <button type="button" class="kbd-key" data-key="Q">Q</button>
+                            <button type="button" class="kbd-key" data-key="W">W</button>
+                            <button type="button" class="kbd-key" data-key="E">E</button>
+                            <button type="button" class="kbd-key" data-key="R">R</button>
+                            <button type="button" class="kbd-key" data-key="T">T</button>
+                            <button type="button" class="kbd-key" data-key="Y">Y</button>
+                            <button type="button" class="kbd-key" data-key="U">U</button>
+                            <button type="button" class="kbd-key" data-key="I">I</button>
+                            <button type="button" class="kbd-key" data-key="O">O</button>
+                            <button type="button" class="kbd-key" data-key="P">P</button>
+                        </div>
+                        <div class="kbd-row" style="padding: 0 18px;">
+                            <button type="button" class="kbd-key" data-key="A">A</button>
+                            <button type="button" class="kbd-key" data-key="S">S</button>
+                            <button type="button" class="kbd-key" data-key="D">D</button>
+                            <button type="button" class="kbd-key" data-key="F">F</button>
+                            <button type="button" class="kbd-key" data-key="G">G</button>
+                            <button type="button" class="kbd-key" data-key="H">H</button>
+                            <button type="button" class="kbd-key" data-key="J">J</button>
+                            <button type="button" class="kbd-key" data-key="K">K</button>
+                            <button type="button" class="kbd-key" data-key="L">L</button>
+                        </div>
+                        <div class="kbd-row">
+                            <button type="button" class="kbd-key key-clear" data-key="CLEAR">Clear</button>
+                            <button type="button" class="kbd-key" data-key="Z">Z</button>
+                            <button type="button" class="kbd-key" data-key="X">X</button>
+                            <button type="button" class="kbd-key" data-key="C">C</button>
+                            <button type="button" class="kbd-key" data-key="V">V</button>
+                            <button type="button" class="kbd-key" data-key="B">B</button>
+                            <button type="button" class="kbd-key" data-key="N">N</button>
+                            <button type="button" class="kbd-key" data-key="M">M</button>
+                            <button type="button" class="kbd-key key-back" data-key="BACKSPACE">⌫</button>
+                        </div>
+                    </div>
                 </div>
-                
-                <div id="verify-error" class="error-msg hidden"></div>
             </div>
         </section>
 
-        <!-- Face Authentication Screen (Aadhaar FaceRD Style) -->
+        <!-- 2. Face Authentication Screen (Tablet Side-by-Side) -->
         <section id="face-auth-screen" class="screen">
-            <div class="card face-card">
-                <div class="header">
-                    <span class="pmgkay-badge">Biometric Liveness</span>
-                    <h1>FACE AUTHENTICATION</h1>
-                    <p class="subtitle" id="face-ben-info">Verifying Beneficiary...</p>
-                </div>
-
-                <div class="camera-wrapper">
-                    <video id="face-video" autoplay playsinline muted></video>
-                    <canvas id="face-canvas" class="hidden"></canvas>
-                    
-                    <!-- Aadhaar FaceRD Oval Frame Guide -->
-                    <div class="face-oval-container">
-                        <div class="face-oval" id="face-oval">
-                            <div class="face-scan-line" id="face-scan-line"></div>
+            <div class="card tablet-split-card">
+                <div class="tablet-pane">
+                    <div class="camera-wrapper" style="margin: 0 auto;">
+                        <video id="face-video" autoplay playsinline muted></video>
+                        <canvas id="face-canvas" class="hidden"></canvas>
+                        <div class="face-oval-container">
+                            <div class="face-oval" id="face-oval">
+                                <div class="face-scan-line" id="face-scan-line"></div>
+                            </div>
+                        </div>
+                        <div class="liveness-pill searching" id="liveness-pill">
+                            <span class="pill-icon" id="liveness-icon">👤</span>
+                            <span class="pill-text" id="liveness-text">Position face inside oval</span>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Floating Instruction Badge -->
-                    <div class="liveness-pill searching" id="liveness-pill">
-                        <span class="pill-icon" id="liveness-icon">👤</span>
-                        <span class="pill-text" id="liveness-text">Position face inside oval</span>
+                <div class="tablet-pane tablet-left-pane">
+                    <span class="step-badge">STEP 2 • BIOMETRIC LIVENESS</span>
+                    <h2 class="pane-title">Face Authentication</h2>
+                    <p class="pane-sub" id="face-ben-info">Verifying Beneficiary...</p>
+
+                    <div class="face-instruction-box">
+                        <p id="face-subtext">👁️ Look directly at the camera frame and <strong>BLINK YOUR EYES</strong> to verify &amp; capture automatically.</p>
                     </div>
-                </div>
 
-                <div class="face-tips">
-                    <p id="face-subtext">👁️ Keep your face inside the frame and <strong>BLINK YOUR EYES</strong> to capture</p>
-                </div>
-
-                <div class="face-actions">
-                    <button id="manual-snap-btn" class="secondary-btn small-btn">Manual Capture</button>
-                    <button id="face-cancel-btn" class="text-btn">Back</button>
+                    <div class="face-actions" style="flex-direction: column; gap: 12px; margin-top: 20px;">
+                        <button id="manual-snap-btn" class="primary-btn">📸 Capture &amp; Verify Face</button>
+                        <button id="face-cancel-btn" class="secondary-btn" style="margin-top:0;">← Cancel &amp; Return</button>
+                    </div>
                 </div>
             </div>
         </section>
 
         <!-- Loading Screen -->
         <section id="loading-screen" class="screen hidden">
-            <div class="card center-content">
+            <div class="card center-content" style="max-width: 520px; margin: 0 auto;">
                 <div class="spinner"></div>
                 <h2>VERIFYING BENEFICIARY...</h2>
                 <ul class="loading-steps">
@@ -143,41 +160,38 @@
             </div>
         </section>
 
-        <!-- Details Screen -->
+        <!-- 3. Details Screen (Tablet Side-by-Side with Numeric Keypad) -->
         <section id="details-screen" class="screen">
-            <div class="card details-card">
-                <div class="header">
-                    <h2>BENEFICIARY VERIFIED</h2>
-                </div>
-                
-                <div class="verified-avatar-wrap">
-                    <img id="det-photo" class="verified-avatar" src="" alt="Beneficiary Photo">
-                    <div class="verified-shield">
-                        <span class="shield-icon">✓</span> Biometric Face Verified
+            <div class="card tablet-split-card">
+                <div class="tablet-pane tablet-left-pane">
+                    <div style="display:flex; align-items:center; gap:16px; margin-bottom:16px; text-align:left;">
+                        <img id="det-photo" class="verified-avatar" src="" alt="Beneficiary Photo" style="width:72px; height:72px; flex-shrink:0;">
+                        <div>
+                            <div class="verified-shield" style="margin-top:0; margin-bottom:6px;">
+                                <span class="shield-icon">✓</span> Biometric Face Verified
+                            </div>
+                            <h2 class="pane-title" style="margin-bottom:0;" id="det-name">Beneficiary</h2>
+                            <span style="font-size:13px; color:var(--text-muted); font-weight:700;">ID: <strong id="det-id"></strong> • Remaining: <strong style="color:var(--primary);" id="det-remaining"></strong> <strong>KG</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <label for="dispense-qty-input" style="margin-bottom:0;">Enter Quantity to Withdraw (KG)</label>
+                            <button type="button" id="qty-clear-btn" class="text-btn" style="padding:2px 6px; font-size:12px;">Clear</button>
+                        </div>
+                        <input type="text" id="dispense-qty-input" inputmode="none" autocomplete="off" placeholder="Tap numeric keys →">
+                        <div id="withdraw-error" class="error-msg hidden" style="margin-top: 10px;"></div>
+                    </div>
+
+                    <div class="details-actions" style="gap:10px;">
+                        <button type="button" id="confirm-dispense-btn" class="primary-btn">CONFIRM &amp; DISPENSE →</button>
+                        <button type="button" id="details-cancel-btn" class="text-btn">← Cancel</button>
                     </div>
                 </div>
 
-                <div class="details-grid">
-                    <div class="detail-item">
-                        <span class="label">Beneficiary ID</span>
-                        <span class="val" id="det-id"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="label">Name</span>
-                        <span class="val" id="det-name"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="label">Total Quota</span>
-                        <span class="val highlight"><span id="det-remaining"></span> KG</span>
-                    </div>
-                </div>
-
-                <div class="input-group" style="margin-bottom: 18px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <label for="dispense-qty-input" style="margin-bottom:0;">Enter Quantity to Withdraw (KG)</label>
-                        <button type="button" id="qty-clear-btn" class="text-btn" style="padding:2px 6px; font-size:12px;">Clear</button>
-                    </div>
-                    <input type="text" id="dispense-qty-input" inputmode="none" autocomplete="off" placeholder="Tap keypad below (KG)">
+                <div class="tablet-pane tablet-right-pane">
+                    <div class="kbd-header-label">QUANTITY KEYPAD (KG)</div>
                     <div id="kiosk-num-kbd" class="kiosk-numpad" aria-label="On-screen numeric keypad">
                         <button type="button" class="kbd-key key-num" data-key="1">1</button>
                         <button type="button" class="kbd-key key-num" data-key="2">2</button>
@@ -192,91 +206,86 @@
                         <button type="button" class="kbd-key key-num" data-key="0">0</button>
                         <button type="button" class="kbd-key key-back" data-key="BACKSPACE">⌫</button>
                     </div>
-                    <div id="withdraw-error" class="error-msg hidden" style="margin-top: 10px;"></div>
-                </div>
-
-                <div class="details-actions">
-                    <button type="button" id="confirm-dispense-btn" class="primary-btn">CONFIRM</button>
-                    <button type="button" id="details-cancel-btn" class="text-btn">Cancel</button>
                 </div>
             </div>
         </section>
 
-        <!-- Dispensing Screen -->
+        <!-- 4. Dispensing Screen (Tablet Side-by-Side Scale) -->
         <section id="dispensing-screen" class="screen">
-            <div class="card dispense-card">
-                <div class="header warning-header">
-                    <h2>ACTIVE DISPENSING</h2>
-                    <p class="blink">Do not remove container</p>
-                </div>
-                
-                <div class="weight-display">
-                    <span class="large-value" id="disp-current">0.00 KG</span>
-                    <span class="unit-label">WEIGHT</span>
-                </div>
-                
-                <div class="progress-bar-container">
-                    <div class="progress-bar-fill" id="disp-progress"></div>
-                </div>
-                <div class="progress-labels">
-                    <span class="progress-text" id="disp-percentage">0%</span>
-                </div>
-                
-                <div class="dispensing-details">
-                    <div class="info-row">
-                        <span class="label">Target:</span>
-                        <span class="val" id="disp-target"></span>
+            <div class="card tablet-split-card">
+                <div class="tablet-pane" style="display:flex; flex-direction:column; justify-content:center;">
+                    <div class="warning-header">
+                        <span class="step-badge" style="background:var(--yellow-soft); color:#713f12; border-color:#fde047;">DISPENSING IN PROGRESS</span>
+                        <h2 style="margin-top:8px;">ACTIVE DISPENSING</h2>
+                        <p class="blink">⚠️ Do not remove grain container</p>
                     </div>
-                    <div class="info-row">
-                        <span class="label">Remaining:</span>
-                        <span class="val" id="disp-remaining"></span>
+                    <div class="weight-display" style="margin: 26px 0;">
+                        <span class="large-value" id="disp-current">0.00 KG</span>
+                        <span class="unit-label">LIVE LOAD CELL WEIGHT</span>
+                    </div>
+                    <div class="progress-bar-container" style="height:22px;">
+                        <div class="progress-bar-fill" id="disp-progress"></div>
+                    </div>
+                    <div class="progress-labels" style="margin-bottom:0;">
+                        <span class="progress-text" id="disp-percentage">0%</span>
                     </div>
                 </div>
-                
-                <div class="beneficiary-mini">
-                    <p>Beneficiary: <span id="disp-uid"></span></p>
-                    <p>Name: <span id="disp-uname"></span></p>
+
+                <div class="tablet-pane tablet-right-pane" style="justify-content:center;">
+                    <div class="dispensing-details" style="flex-direction:column; gap:16px; background:#ffffff; margin-bottom:16px;">
+                        <div class="info-row">
+                            <span class="label">Target Weight</span>
+                            <span class="val" id="disp-target" style="font-size:26px; color:var(--primary);"></span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">Remaining to Dispense</span>
+                            <span class="val" id="disp-remaining" style="font-size:26px;"></span>
+                        </div>
+                    </div>
+                    <div class="beneficiary-mini" style="background:#ffffff; padding:14px; border-radius:12px; border:1px solid var(--border);">
+                        <p>Beneficiary ID: <strong id="disp-uid"></strong></p>
+                        <p>Name: <strong id="disp-uname"></strong></p>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <!-- Completion Screen -->
+        <!-- 5. Completion Screen (Tablet Side-by-Side Receipt) -->
         <section id="completion-screen" class="screen">
-            <div class="card">
-                <div class="success-header">
+            <div class="card tablet-split-card">
+                <div class="tablet-pane" style="display:flex; flex-direction:column; justify-content:center;">
                     <div class="success-icon">✓</div>
-                    <h2>RATION DISPENSED</h2>
-                    <p class="subtitle">Transaction Successful</p>
+                    <h2 style="color:var(--primary-hover);">RATION DISPENSED</h2>
+                    <p class="subtitle" style="margin-bottom:18px; padding-bottom:12px;">Transaction Successful</p>
+                    <div class="completion-details" style="margin-bottom:0;">
+                        <div class="detail-row">
+                            <span class="label">Target Quantity</span>
+                            <span class="value" id="comp-target"></span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="label">Actual Dispensed</span>
+                            <span class="value status-success" id="comp-actual"></span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="label">Remaining Left</span>
+                            <span class="value" id="comp-remaining" style="color: #a16207;"></span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="completion-details">
-                    <div class="detail-row">
-                        <span class="label">Target Quantity</span>
-                        <span class="value" id="comp-target"></span>
+                <div class="tablet-pane tablet-right-pane" style="justify-content:center;">
+                    <div class="receipt-box" style="background:#ffffff;">
+                        <p>Transaction ID: <strong id="comp-txid"></strong></p>
+                        <p>Beneficiary ID: <strong id="comp-uid"></strong></p>
+                        <p>Date &amp; Time: <strong id="comp-datetime"></strong></p>
                     </div>
-                    <div class="detail-row">
-                        <span class="label">Actual Dispensed</span>
-                        <span class="value status-success" id="comp-actual"></span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="label">Remaining / Credited Next Month</span>
-                        <span class="value" id="comp-remaining" style="color: var(--saffron);"></span>
-                    </div>
+                    <p class="thank-you" style="margin-bottom:16px;">Thank you for using RationSetu Smart Ration System.</p>
+                    <button id="reset-btn" class="primary-btn">NEW TRANSACTION →</button>
                 </div>
-                
-                <div class="receipt-box">
-                    <p>Transaction ID: <strong id="comp-txid"></strong></p>
-                    <p>Beneficiary ID: <strong id="comp-uid"></strong></p>
-                    <p>Date & Time: <strong id="comp-datetime"></strong></p>
-                </div>
-                
-                <p class="thank-you">Thank you for using RationSetu Smart Ration System.</p>
-                
-                <button id="reset-btn" class="secondary-btn">New Transaction</button>
             </div>
         </section>
     </div>
 
-    <script src="/static/app.js?v=20261206_v5"></script>
+    <script src="/static/app.js?v=20261206_v6"></script>
 </body>
 </html>

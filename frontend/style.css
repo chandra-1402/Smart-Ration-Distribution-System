@@ -28,25 +28,126 @@
 body {
     font-family: var(--font-family);
     background:
-        radial-gradient(circle at 10% 15%, rgba(220, 252, 231, 0.55) 0%, transparent 38%),
-        radial-gradient(circle at 90% 85%, rgba(254, 249, 195, 0.65) 0%, transparent 40%),
+        radial-gradient(circle at 8% 20%, rgba(220, 252, 231, 0.5) 0%, transparent 42%),
+        radial-gradient(circle at 92% 85%, rgba(254, 249, 195, 0.65) 0%, transparent 42%),
         #ffffff;
     color: var(--text-main);
     display: flex;
-    justify-content: center;
-    align-items: center;
+    flex-direction: column;
     min-height: 100vh;
 }
 
+.kiosk-topbar {
+    background: linear-gradient(90deg, var(--primary-hover) 0%, var(--primary) 100%);
+    border-bottom: 4px solid var(--yellow);
+    padding: 12px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(20, 83, 45, 0.16);
+}
+
+.kiosk-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.kiosk-top-logo {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #ffffff;
+    padding: 2px;
+    border: 2px solid var(--yellow);
+    flex-shrink: 0;
+}
+
+.kiosk-brand-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    line-height: 1.1;
+}
+
+.kiosk-brand-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: #dcfce7;
+    letter-spacing: 0.7px;
+}
+
+.kiosk-top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.kiosk-govt-pill {
+    background: var(--yellow);
+    color: var(--primary-hover);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+}
+
+.kiosk-ready-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 999px;
+}
+
+.ready-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+}
+
+.kiosk-portal-btn {
+    background: #ffffff;
+    color: var(--primary-hover);
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 9px;
+    border: 1.5px solid var(--yellow);
+    transition: background 0.15s;
+}
+
+.kiosk-portal-btn:hover {
+    background: var(--yellow-soft);
+}
+
 #app {
+    flex: 1;
     width: 100%;
-    max-width: 610px;
-    padding: 16px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .screen {
+    width: 100%;
     display: none;
-    animation: slideUpFade 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slideUpFade 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .screen.active {
@@ -63,14 +164,111 @@ body {
 }
 
 .card {
-    background: var(--card-bg);
+    background: #ffffff;
     border-radius: 22px;
-    padding: 26px 30px;
-    box-shadow: 0 22px 50px rgba(21, 128, 61, 0.12);
-    border: 1.5px solid #bbf7d0;
+    padding: 28px 32px;
+    box-shadow: 0 20px 50px rgba(21, 128, 61, 0.12);
+    border: 2px solid #bbf7d0;
     border-top: 6px solid var(--yellow);
     border-bottom: 4px solid var(--green);
     text-align: center;
+}
+
+.tablet-split-card {
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 28px;
+    align-items: stretch;
+    text-align: left;
+    min-height: 460px;
+}
+
+.tablet-pane {
+    display: flex;
+    flex-direction: column;
+}
+
+.tablet-left-pane {
+    justify-content: center;
+}
+
+.tablet-right-pane {
+    background: #f6faf7;
+    border: 1.5px solid #d9e6dd;
+    border-radius: 18px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.step-badge {
+    display: inline-block;
+    align-self: flex-start;
+    background: var(--yellow-soft);
+    color: #713f12;
+    border: 1px solid #fde047;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+    margin-bottom: 12px;
+}
+
+.pane-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--primary-hover);
+    margin-bottom: 6px;
+}
+
+.pane-sub {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    margin-bottom: 22px;
+}
+
+.kbd-header-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--primary);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.kiosk-steps-strip {
+    margin-top: 20px;
+    padding: 12px 14px;
+    background: #f6faf7;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.kiosk-steps-strip .active-step {
+    color: var(--primary);
+    background: var(--green-soft);
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.face-instruction-box {
+    background: var(--yellow-soft);
+    border: 1.5px solid #fde047;
+    border-radius: 14px;
+    padding: 16px 18px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: #713f12;
 }
 
 /* Official Govt Header Style */
@@ -687,31 +885,31 @@ body {
 .kiosk-keyboard {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    background: #f2f8f4;
+    gap: 10px;
+    background: #ffffff;
     border: 1.5px solid #bbf7d0;
     border-radius: 14px;
-    padding: 10px;
-    margin-bottom: 16px;
+    padding: 14px;
+    margin-bottom: 0;
 }
 
 .kbd-row {
     display: flex;
-    gap: 6px;
+    gap: 7px;
     justify-content: center;
 }
 
 .kbd-key {
     flex: 1;
-    height: 42px;
+    height: 54px;
     min-width: 0;
-    border-radius: 9px;
+    border-radius: 10px;
     border: 1px solid #bbf7d0;
     border-bottom: 3px solid #86efac;
     background: #ffffff;
     color: var(--primary-hover);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
     cursor: pointer;
     user-select: none;
@@ -750,7 +948,7 @@ body {
     border-color: #eab308;
     border-bottom-color: #ca8a04;
     color: #713f12;
-    font-size: 16px;
+    font-size: 18px;
 }
 
 .kbd-key.key-clear {
@@ -759,27 +957,40 @@ body {
     border-color: #fca5a5;
     border-bottom-color: #ef4444;
     color: #dc2626;
-    font-size: 12.5px;
+    font-size: 13.5px;
 }
 
 .kiosk-numpad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    background: #f2f8f4;
+    gap: 10px;
+    background: #ffffff;
     border: 1.5px solid #bbf7d0;
     border-radius: 14px;
-    padding: 10px;
-    margin-top: 10px;
+    padding: 14px;
+    margin-top: 0;
 }
 
 .kiosk-numpad .kbd-key {
-    height: 46px;
-    font-size: 17px;
+    height: 66px;
+    font-size: 22px;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 900px) {
+    .tablet-split-card {
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+    .kiosk-topbar {
+        padding: 10px 16px;
+    }
+    .kiosk-ready-pill {
+        display: none;
+    }
+    #app {
+        padding: 14px;
+    }
     .card { padding: 20px 16px; }
-    .kbd-key { height: 38px; font-size: 13.5px; }
+    .kbd-key { height: 42px; font-size: 14px; }
     .kbd-row { gap: 4px; }
 }
