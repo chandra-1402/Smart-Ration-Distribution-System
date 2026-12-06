@@ -6,28 +6,83 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <title>RationSetu Gov Command Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v10">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v11">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
 <body>
-    <!-- Login Screen -->
+    <!-- Full-Screen Executive Admin Login Screen -->
     <div id="login-screen" class="login-screen active">
-        <div class="login-card">
-            <h2>RATIONSETU ADMIN</h2>
-            <p class="subtitle">Central Distribution System</p>
+        <!-- Left Brand & Mission Panel (Forest Green • Golden Yellow) -->
+        <div class="login-hero-panel">
+            <div class="hero-panel-inner">
+                <div>
+                    <div class="hero-gov-pill">GOVT. OF INDIA • DEPT. OF FOOD &amp; CIVIL SUPPLIES</div>
+                    <h1>RationSetu <span>Command Portal</span></h1>
+                    <p class="hero-lead">Centralized oversight of Fair Price Shop dealers, automated vending machine stock, FCI grain allocations, and biometric beneficiary distribution.</p>
 
-            <div class="input-group">
-                <label>Email</label>
-                <input type="email" id="login-email" value="admin@smartration.gov">
-            </div>
-            <div class="input-group">
-                <label>Password</label>
-                <input type="password" id="login-password" value="admin123">
-            </div>
+                    <div class="hero-features">
+                        <div class="hero-feat-item">
+                            <div class="feat-icon">🏪</div>
+                            <div>
+                                <strong>Dealer &amp; Grain Ledger</strong>
+                                <span>Manage dealer shops, supply FCI stock batches, and track hopper refills vs. reserve left.</span>
+                            </div>
+                        </div>
+                        <div class="hero-feat-item">
+                            <div class="feat-icon">⚖️</div>
+                            <div>
+                                <strong>Live Machine &amp; Hopper Audit</strong>
+                                <span>Real-time weight telemetry, low-stock dealer alerts, and 3-way stock reconciliation.</span>
+                            </div>
+                        </div>
+                        <div class="hero-feat-item">
+                            <div class="feat-icon">🛡️</div>
+                            <div>
+                                <strong>Biometric Citizen Verification</strong>
+                                <span>1:1 facial recognition safeguards preventing leakage and ensuring exact quota delivery.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
-            <button id="login-btn" class="login-btn">LOGIN</button>
-            <div id="login-error" class="error-msg hidden"></div>
+                <div class="hero-chain-footer">
+                    <span>🏛️ Govt Supply</span>
+                    <span class="chain-arrow">→</span>
+                    <span>🏪 Dealer Reserve</span>
+                    <span class="chain-arrow">→</span>
+                    <span>⚖️ Machine Hopper</span>
+                    <span class="chain-arrow">→</span>
+                    <span>👥 Citizen Delivery</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Spacious Officer Sign-In Panel (Clean White) -->
+        <div class="login-form-panel">
+            <div class="login-card">
+                <div class="login-badge-row">
+                    <span class="login-role-pill">🔒 AUTHORIZED OFFICER ACCESS</span>
+                </div>
+                <h2>Officer Sign In</h2>
+                <p class="subtitle">Enter your Government Administrator credentials to open the Command Dashboard.</p>
+
+                <div class="input-group">
+                    <label for="login-email">Official Email ID</label>
+                    <input type="email" id="login-email" value="admin@smartration.gov" placeholder="admin@smartration.gov" autocomplete="username">
+                </div>
+                <div class="input-group">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password" value="admin123" placeholder="Enter your password" autocomplete="current-password">
+                </div>
+
+                <button type="button" id="login-btn" class="login-btn">Sign In to Command Dashboard →</button>
+                <div id="login-error" class="error-msg hidden"></div>
+
+                <div class="login-footer-meta">
+                    <span>RationSetu Smart Public Distribution Network</span>
+                </div>
+            </div>
         </div>
     </div>
 
