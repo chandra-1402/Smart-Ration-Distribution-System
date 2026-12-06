@@ -7,87 +7,96 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <title>RationSetu Gov Command Dashboard</title>
     <link rel="icon" type="image/png" href="/static/rationsetu-logo.png">
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v12">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v13">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
 <body>
     <!-- Full-Screen Executive Admin Login Screen -->
     <div id="login-screen" class="login-screen active">
-        <!-- Left Brand & Mission Panel (Forest Green • Golden Yellow) -->
-        <div class="login-hero-panel">
-            <div class="hero-panel-inner">
+        <header class="login-topbar">
+            <div class="login-topbar-brand">
+                <img src="/static/rationsetu-logo.png" alt="Ration Setu" class="login-topbar-logo">
                 <div>
-                    <div class="hero-brand-lockup">
-                        <img src="/static/rationsetu-logo.png" alt="Ration Setu" class="hero-logo-img">
-                        <div class="hero-gov-pill">GOVT. OF INDIA • DEPT. OF FOOD &amp; CIVIL SUPPLIES</div>
-                    </div>
-                    <h1>RationSetu <span>Command Portal</span></h1>
-                    <p class="hero-lead">Centralized oversight of Fair Price Shop dealers, automated vending machine stock, FCI grain allocations, and biometric beneficiary distribution.</p>
-
-                    <div class="hero-features">
-                        <div class="hero-feat-item">
-                            <div class="feat-icon">🏪</div>
-                            <div>
-                                <strong>Dealer &amp; Grain Ledger</strong>
-                                <span>Manage dealer shops, supply FCI stock batches, and track hopper refills vs. reserve left.</span>
-                            </div>
-                        </div>
-                        <div class="hero-feat-item">
-                            <div class="feat-icon">⚖️</div>
-                            <div>
-                                <strong>Live Machine &amp; Hopper Audit</strong>
-                                <span>Real-time weight telemetry, low-stock dealer alerts, and 3-way stock reconciliation.</span>
-                            </div>
-                        </div>
-                        <div class="hero-feat-item">
-                            <div class="feat-icon">🛡️</div>
-                            <div>
-                                <strong>Biometric Citizen Verification</strong>
-                                <span>1:1 facial recognition safeguards preventing leakage and ensuring exact quota delivery.</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="hero-chain-footer">
-                    <span>🏛️ Govt Supply</span>
-                    <span class="chain-arrow">→</span>
-                    <span>🏪 Dealer Reserve</span>
-                    <span class="chain-arrow">→</span>
-                    <span>⚖️ Machine Hopper</span>
-                    <span class="chain-arrow">→</span>
-                    <span>👥 Citizen Delivery</span>
+                    <strong>RationSetu</strong>
+                    <span>Smart Ration Distribution System</span>
                 </div>
             </div>
-        </div>
+            <span class="login-gov-pill">GOVT. OF INDIA • FOOD &amp; CIVIL SUPPLIES</span>
+        </header>
 
-        <!-- Right Spacious Officer Sign-In Panel (Clean White) -->
-        <div class="login-form-panel">
-            <div class="login-card">
-                <div class="login-badge-row">
-                    <span class="login-role-pill">🔒 AUTHORIZED OFFICER ACCESS</span>
-                </div>
-                <h2>Officer Sign In</h2>
-                <p class="subtitle">Enter your Government Administrator credentials to open the Command Dashboard.</p>
+        <main class="login-canvas">
+            <div class="login-split-wrap">
+                <!-- Left Bright Brand & Overview Column -->
+                <section class="login-showcase">
+                    <div class="showcase-emblem-row">
+                        <img src="/static/rationsetu-logo.png" alt="Ration Setu Emblem" class="showcase-logo-img">
+                        <span class="showcase-tag">TRANSPARENT • ACCURATE • AUTOMATED</span>
+                    </div>
 
-                <div class="input-group">
-                    <label for="login-email">Official Email ID</label>
-                    <input type="email" id="login-email" value="admin@smartration.gov" placeholder="admin@smartration.gov" autocomplete="username">
-                </div>
-                <div class="input-group">
-                    <label for="login-password">Password</label>
-                    <input type="password" id="login-password" value="admin123" placeholder="Enter your password" autocomplete="current-password">
-                </div>
+                    <h1>Government Ration <span>Command Portal</span></h1>
+                    <p class="showcase-desc">Manage Fair Price Shop dealers, FCI grain supply allocations, automated machine hopper levels, and biometric citizen distribution from one unified dashboard.</p>
 
-                <button type="button" id="login-btn" class="login-btn">Sign In to Command Dashboard →</button>
-                <div id="login-error" class="error-msg hidden"></div>
+                    <div class="showcase-pillars">
+                        <div class="pillar-card">
+                            <span class="pillar-icon green">🏪</span>
+                            <div>
+                                <strong>Dealers &amp; Supply Ledger</strong>
+                                <p>Supply grain batches to dealers and monitor hopper fills vs. shop reserve left.</p>
+                            </div>
+                        </div>
+                        <div class="pillar-card">
+                            <span class="pillar-icon yellow">⚖️</span>
+                            <div>
+                                <strong>Live Machine Hopper Telemetry</strong>
+                                <p>Track container grain weight, low-stock alerts, and 3-way stock reconciliation.</p>
+                            </div>
+                        </div>
+                        <div class="pillar-card">
+                            <span class="pillar-icon green">🛡️</span>
+                            <div>
+                                <strong>Biometric Security &amp; Audit</strong>
+                                <p>Ensure leak-proof distribution with 1:1 face verification and full transaction logs.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
-                <div class="login-footer-meta">
-                    <span>RationSetu Smart Public Distribution Network</span>
-                </div>
+                <!-- Right Clean Officer Sign-In Card -->
+                <section class="login-card-col">
+                    <div class="login-card">
+                        <div class="login-card-banner">
+                            <span class="login-role-pill">🔒 OFFICER ACCESS</span>
+                            <h2>Officer Sign In</h2>
+                            <p>Sign in with your administrator credentials</p>
+                        </div>
+                        <div class="login-card-body">
+                            <div class="input-group">
+                                <label for="login-email">Official Email ID</label>
+                                <input type="email" id="login-email" value="admin@smartration.gov" placeholder="admin@smartration.gov" autocomplete="username">
+                            </div>
+                            <div class="input-group">
+                                <label for="login-password">Password</label>
+                                <input type="password" id="login-password" value="admin123" placeholder="Enter your password" autocomplete="current-password">
+                            </div>
+
+                            <button type="button" id="login-btn" class="login-btn">Sign In to Command Dashboard →</button>
+                            <div id="login-error" class="error-msg hidden"></div>
+                        </div>
+                    </div>
+                </section>
             </div>
-        </div>
+        </main>
+
+        <footer class="login-bottom-bar">
+            <span>🏛️ Govt Supply</span>
+            <span class="chain-dot">→</span>
+            <span>🏪 Dealer Reserve</span>
+            <span class="chain-dot">→</span>
+            <span>⚖️ Machine Hopper</span>
+            <span class="chain-dot">→</span>
+            <span>👥 Citizen Delivery</span>
+        </footer>
     </div>
 
     <!-- Main Admin Layout -->
