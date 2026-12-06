@@ -903,14 +903,15 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
     beneficiaries = db.query(models.Beneficiary).all()
     total_beneficiaries = len(beneficiaries)
     
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     today_txns = db.query(models.Transaction).filter(
-        models.Transaction.status == models.TransactionStatus.COMPLETED.value
+        models.Transaction.status == models.TransactionStatus.COMPLETED.value,
+        models.Transaction.created_at >= today_start
     ).all()
     
-    today_count = len(today_txns)
-    total_dispensed = round(sum(t.actual_quantity for t in today_txns), 3)
-    
     settings = get_machine_settings(db)
+    today_count = len(today_txns)
+    total_dispensed = round(settings.total_dispensed_stock_kg or 0.0, 3)
     mismatch_alerts = db.query(models.BiometricAuditLog).filter(models.BiometricAuditLog.matched == False).count()
     active_notices = db.query(models.GovtAnnouncement).filter(models.GovtAnnouncement.is_active == True).count()
 
@@ -2146,10 +2147,24 @@ def get_transactions(db: Session = Depends(get_db)):
 
 @app.delete("/api/transactions")
 def clear_transactions(db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    dispensed_reset = round(settings.total_dispensed_stock_kg or 0.0, 3)
+    if dispensed_reset > 0:
+        cap = round(settings.machine_capacity_kg or 50.0, 3)
+        current_hopper = round(settings.hopper_stock_kg or 0.0, 3)
+        new_hopper = min(cap, round(current_hopper + dispensed_reset, 3))
+        overflow = round(max(0.0, (current_hopper + dispensed_reset) - cap), 3)
+        settings.hopper_stock_kg = new_hopper
+        if overflow > 0:
+            dealer = _get_dealer_by_shop_or_default(db, None, settings)
+            if dealer:
+                dealer.filled_kg = round(max(0.0, (dealer.filled_kg or 0.0) - overflow), 3)
+        settings.total_dispensed_stock_kg = 0.0
+        _sync_settings_from_dealers(db, settings)
     db.query(models.Transaction).delete()
     db.query(models.Beneficiary).update({"collected_quantity": 0.0})
     db.commit()
-    return {"message": "All transactions cleared successfully"}
+    return {"message": "All transactions cleared and hopper stock restored cleanly"}
 
 @app.get("/api/machine/status")
 def get_machine_status(db: Session = Depends(get_db)):
