@@ -8,7 +8,7 @@
     <meta http-equiv="Expires" content="0">
     <title>RationSetu — Smart Ration Distribution System</title>
     <link rel="icon" type="image/png" href="/static/rationsetu-logo.png">
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v4">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v5">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -27,9 +27,59 @@
                     <p class="subtitle">Transparent &bull; Accurate &bull; Automated</p>
                 </div>
                 
-                <div class="input-group">
+                <div class="input-group" style="margin-bottom: 14px;">
                     <label for="beneficiary-id">Ration / Beneficiary ID</label>
-                    <input type="text" id="beneficiary-id" placeholder="Enter Beneficiary ID">
+                    <input type="text" id="beneficiary-id" inputmode="none" autocomplete="off" placeholder="Tap keys below to enter Beneficiary ID">
+                </div>
+
+                <!-- Built-In Touchscreen Keyboard (Alphanumeric) -->
+                <div id="kiosk-alpha-kbd" class="kiosk-keyboard" aria-label="On-screen keyboard">
+                    <div class="kbd-row">
+                        <button type="button" class="kbd-key key-num" data-key="1">1</button>
+                        <button type="button" class="kbd-key key-num" data-key="2">2</button>
+                        <button type="button" class="kbd-key key-num" data-key="3">3</button>
+                        <button type="button" class="kbd-key key-num" data-key="4">4</button>
+                        <button type="button" class="kbd-key key-num" data-key="5">5</button>
+                        <button type="button" class="kbd-key key-num" data-key="6">6</button>
+                        <button type="button" class="kbd-key key-num" data-key="7">7</button>
+                        <button type="button" class="kbd-key key-num" data-key="8">8</button>
+                        <button type="button" class="kbd-key key-num" data-key="9">9</button>
+                        <button type="button" class="kbd-key key-num" data-key="0">0</button>
+                    </div>
+                    <div class="kbd-row">
+                        <button type="button" class="kbd-key" data-key="Q">Q</button>
+                        <button type="button" class="kbd-key" data-key="W">W</button>
+                        <button type="button" class="kbd-key" data-key="E">E</button>
+                        <button type="button" class="kbd-key" data-key="R">R</button>
+                        <button type="button" class="kbd-key" data-key="T">T</button>
+                        <button type="button" class="kbd-key" data-key="Y">Y</button>
+                        <button type="button" class="kbd-key" data-key="U">U</button>
+                        <button type="button" class="kbd-key" data-key="I">I</button>
+                        <button type="button" class="kbd-key" data-key="O">O</button>
+                        <button type="button" class="kbd-key" data-key="P">P</button>
+                    </div>
+                    <div class="kbd-row" style="padding: 0 12px;">
+                        <button type="button" class="kbd-key" data-key="A">A</button>
+                        <button type="button" class="kbd-key" data-key="S">S</button>
+                        <button type="button" class="kbd-key" data-key="D">D</button>
+                        <button type="button" class="kbd-key" data-key="F">F</button>
+                        <button type="button" class="kbd-key" data-key="G">G</button>
+                        <button type="button" class="kbd-key" data-key="H">H</button>
+                        <button type="button" class="kbd-key" data-key="J">J</button>
+                        <button type="button" class="kbd-key" data-key="K">K</button>
+                        <button type="button" class="kbd-key" data-key="L">L</button>
+                    </div>
+                    <div class="kbd-row">
+                        <button type="button" class="kbd-key key-clear" data-key="CLEAR">Clear</button>
+                        <button type="button" class="kbd-key" data-key="Z">Z</button>
+                        <button type="button" class="kbd-key" data-key="X">X</button>
+                        <button type="button" class="kbd-key" data-key="C">C</button>
+                        <button type="button" class="kbd-key" data-key="V">V</button>
+                        <button type="button" class="kbd-key" data-key="B">B</button>
+                        <button type="button" class="kbd-key" data-key="N">N</button>
+                        <button type="button" class="kbd-key" data-key="M">M</button>
+                        <button type="button" class="kbd-key key-back" data-key="BACKSPACE">⌫</button>
+                    </div>
                 </div>
 
                 <button id="verify-btn" class="primary-btn">VERIFY & START</button>
@@ -123,8 +173,25 @@
                 </div>
 
                 <div class="input-group" style="margin-bottom: 18px;">
-                    <label for="dispense-qty-input">Enter Quantity to Withdraw (KG)</label>
-                    <input type="number" id="dispense-qty-input" step="any" min="0.01" placeholder="Enter weight in KG">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <label for="dispense-qty-input" style="margin-bottom:0;">Enter Quantity to Withdraw (KG)</label>
+                        <button type="button" id="qty-clear-btn" class="text-btn" style="padding:2px 6px; font-size:12px;">Clear</button>
+                    </div>
+                    <input type="text" id="dispense-qty-input" inputmode="none" autocomplete="off" placeholder="Tap keypad below (KG)">
+                    <div id="kiosk-num-kbd" class="kiosk-numpad" aria-label="On-screen numeric keypad">
+                        <button type="button" class="kbd-key key-num" data-key="1">1</button>
+                        <button type="button" class="kbd-key key-num" data-key="2">2</button>
+                        <button type="button" class="kbd-key key-num" data-key="3">3</button>
+                        <button type="button" class="kbd-key key-num" data-key="4">4</button>
+                        <button type="button" class="kbd-key key-num" data-key="5">5</button>
+                        <button type="button" class="kbd-key key-num" data-key="6">6</button>
+                        <button type="button" class="kbd-key key-num" data-key="7">7</button>
+                        <button type="button" class="kbd-key key-num" data-key="8">8</button>
+                        <button type="button" class="kbd-key key-num" data-key="9">9</button>
+                        <button type="button" class="kbd-key" data-key=".">.</button>
+                        <button type="button" class="kbd-key key-num" data-key="0">0</button>
+                        <button type="button" class="kbd-key key-back" data-key="BACKSPACE">⌫</button>
+                    </div>
                     <div id="withdraw-error" class="error-msg hidden" style="margin-top: 10px;"></div>
                 </div>
 
@@ -210,6 +277,6 @@
         </section>
     </div>
 
-    <script src="/static/app.js?v=20261206_v4"></script>
+    <script src="/static/app.js?v=20261206_v5"></script>
 </body>
 </html>

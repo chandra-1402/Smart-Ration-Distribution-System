@@ -339,6 +339,46 @@ document.addEventListener('DOMContentLoaded', () => {
         showScreen(verifyScreen);
     });
 
+    // Built-In Touchscreen Keyboard Controller
+    function bindVirtualKeyboard(containerId, targetInput, { numericOnly = false } = {}) {
+        const container = document.getElementById(containerId);
+        if (!container || !targetInput) return;
+
+        container.querySelectorAll('.kbd-key[data-key]').forEach(btn => {
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const key = btn.getAttribute('data-key');
+                const val = targetInput.value || '';
+                if (key === 'CLEAR') {
+                    targetInput.value = '';
+                } else if (key === 'BACKSPACE') {
+                    targetInput.value = val.slice(0, -1);
+                } else if (key === '.' && numericOnly) {
+                    if (!val.includes('.')) {
+                        targetInput.value = (val === '' ? '0.' : `${val}.`);
+                    }
+                } else {
+                    targetInput.value = `${val}${key}`;
+                }
+                targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+                targetInput.focus();
+            });
+        });
+    }
+
+    bindVirtualKeyboard('kiosk-alpha-kbd', idInput, { numericOnly: false });
+    bindVirtualKeyboard('kiosk-num-kbd', qtyInput, { numericOnly: true });
+
+    const qtyClearBtn = document.getElementById('qty-clear-btn');
+    if (qtyClearBtn && qtyInput) {
+        qtyClearBtn.addEventListener('click', () => {
+            qtyInput.value = '';
+            qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+            qtyInput.focus();
+        });
+    }
+
     // Enter key listener on Beneficiary ID input
     idInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
