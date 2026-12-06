@@ -560,6 +560,47 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function openSupplyModal(dealer) {
+        const overlay = document.getElementById('supply-modal-overlay');
+        if (!overlay || !dealer) return;
+        document.getElementById('smod-title').textContent = `Supply Grain to ${dealer.name}`;
+        document.getElementById('smod-subtitle').textContent = `${dealer.shop_id} • Current Reserve: ${dealer.reserve_kg.toFixed(2)} KG`;
+        document.getElementById('smod-shop-id').value = dealer.shop_id;
+        document.getElementById('smod-kg-input').value = '100';
+        overlay.classList.remove('hidden');
+        document.getElementById('smod-kg-input').focus();
+    }
+
+    function closeSupplyModal() {
+        const overlay = document.getElementById('supply-modal-overlay');
+        if (overlay) overlay.classList.add('hidden');
+    }
+
+    const smodClose = document.getElementById('smod-close');
+    if (smodClose) smodClose.addEventListener('click', closeSupplyModal);
+    const smodCancel = document.getElementById('smod-cancel');
+    if (smodCancel) smodCancel.addEventListener('click', closeSupplyModal);
+    const smodSave = document.getElementById('smod-save');
+    if (smodSave) {
+        smodSave.addEventListener('click', async () => {
+            const dealer_shop_id = document.getElementById('smod-shop-id').value.trim();
+            const issued_kg = parseFloat(document.getElementById('smod-kg-input').value);
+            const challan_no = document.getElementById('smod-challan-input').value.trim();
+            const notes = document.getElementById('smod-note-input').value.trim();
+            if (isNaN(issued_kg) || issued_kg <= 0) { alert('Enter valid KG > 0'); return; }
+            const res = await fetch('/api/admin/stock/issue-to-dealer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ issued_kg, dealer_shop_id, challan_no, notes })
+            });
+            const data = await res.json();
+            if (!res.ok) { alert('Error: ' + (data.detail || 'Failed')); return; }
+            closeSupplyModal();
+            loadStockView();
+            loadDashboard();
+        });
+    }
+
     async function loadStockView() {
         try {
             const res = await fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' });
@@ -622,31 +663,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 gauge.className = 'stacked-seg seg-green';
             }
 
-            // Populate Target Dealer Dropdown & Linked Dealers Ledger Table
             const dealers = d.dealers || [];
-            const dlCountEl = document.getElementById('dl-stat-count');
-            const dlSupEl = document.getElementById('dl-stat-supplied');
-            const dlFillEl = document.getElementById('dl-stat-filled');
-            const dlResEl = document.getElementById('dl-stat-reserve');
-            if (dlCountEl) dlCountEl.textContent = dealers.length;
-            if (dlSupEl) dlSupEl.textContent = `${dealers.reduce((s, x) => s + (x.supplied_kg || 0), 0).toFixed(2)} KG`;
-            if (dlFillEl) dlFillEl.textContent = `${dealers.reduce((s, x) => s + (x.filled_kg || 0), 0).toFixed(2)} KG`;
-            if (dlResEl) dlResEl.textContent = `${dealers.reduce((s, x) => s + (x.reserve_kg || 0), 0).toFixed(2)} KG`;
-
-            const issueSel = document.getElementById('issue-dealer-select');
-            if (issueSel) {
-                const prevVal = issueSel.value || d.dealer_shop_id;
-                issueSel.innerHTML = '';
-                dealers.forEach(dl => {
-                    const opt = document.createElement('option');
-                    opt.value = dl.shop_id;
-                    opt.textContent = `${dl.name} (${dl.shop_id}) — Reserve: ${dl.reserve_kg.toFixed(2)} KG`;
-                    issueSel.appendChild(opt);
-                });
-                if (dealers.some(dl => dl.shop_id === prevVal)) {
-                    issueSel.value = prevVal;
-                }
-            }
 
             const dealersTbody = document.getElementById('dealers-ledger-list');
             if (dealersTbody) {
@@ -660,12 +677,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         tr.innerHTML = `
                             <td>
                                 <strong>${dl.shop_id}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">Machine: ${dl.machine_id || 'ESP32_01'}</div>
+                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div>
                             </td>
                             <td>
                                 <strong>${dl.name}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.email}${dl.phone ? ' • ' + dl.phone : ''}</div>
-                                ${dl.address ? `<div style="font-size:11px; color:var(--text-muted);">${dl.address}</div>` : ''}
+                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.phone || dl.email}</div>
                             </td>
                             <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
                             <td style="color:#ea580c; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
@@ -673,7 +689,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <td><span class="card-tier-badge ${stClass}">${dl.status}</span></td>
                             <td>
                                 <div class="row-actions">
-                                    <button type="button" class="tbl-btn edit quick-supply-btn" data-shop="${dl.shop_id}">🚚 Supply</button>
+                                    <button type="button" class="tbl-btn edit quick-supply-btn" data-id="${dl.id}">+ Supply</button>
                                     <button type="button" class="tbl-btn edit edit-dealer-btn" data-id="${dl.id}">Edit</button>
                                     <button type="button" class="tbl-btn del del-dealer-btn" data-id="${dl.id}" data-shop="${dl.shop_id}">Delete</button>
                                 </div>
@@ -684,10 +700,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     dealersTbody.querySelectorAll('.quick-supply-btn').forEach(btn => {
                         btn.addEventListener('click', () => {
-                            const sel = document.getElementById('issue-dealer-select');
-                            const kgIn = document.getElementById('issue-kg-input');
-                            if (sel) sel.value = btn.getAttribute('data-shop');
-                            if (kgIn) { kgIn.focus(); kgIn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+                            const target = dealers.find(x => String(x.id) === btn.getAttribute('data-id'));
+                            if (target) openSupplyModal(target);
                         });
                     });
                     dealersTbody.querySelectorAll('.edit-dealer-btn').forEach(btn => {

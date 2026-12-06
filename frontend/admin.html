@@ -348,106 +348,28 @@
                 </div>
             </div>
 
-            <!-- Manage Dealers View -->
+            <!-- Manage Dealers View (Ultra-Simple Table + Modals) -->
             <div id="view-dealers" class="view">
                 <div class="header-row">
-                    <div>
-                        <h2>Manage Dealers &amp; Government Supply</h2>
-                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Add, edit, or delete FPS dealers, supply Government grain, and track hopper fill vs. reserve balances.</p>
-                    </div>
+                    <h2>Dealers</h2>
                     <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn" style="background: #1d4ed8;">+ Add Dealer</button>
                 </div>
 
-                <div class="stats-grid" style="margin-bottom: 24px;">
-                    <div class="stat-card">
-                        <h3>REGISTERED DEALERS</h3>
-                        <div class="stat-value" id="dl-stat-count">0</div>
-                    </div>
-                    <div class="stat-card" style="border-top-color: #2563eb;">
-                        <h3>GOVT SUPPLIED TOTAL</h3>
-                        <div class="stat-value" id="dl-stat-supplied" style="color: #2563eb;">0.00 KG</div>
-                    </div>
-                    <div class="stat-card" style="border-top-color: #ea580c;">
-                        <h3>FILLED IN HOPPER</h3>
-                        <div class="stat-value" id="dl-stat-filled" style="color: #ea580c;">0.00 KG</div>
-                    </div>
-                    <div class="stat-card" style="border-top-color: var(--green);">
-                        <h3>DEALER RESERVE LEFT</h3>
-                        <div class="stat-value" id="dl-stat-reserve" style="color: var(--green);">0.00 KG</div>
-                    </div>
-                </div>
-
-                <!-- Linked Dealer Directory & Stock Accountability -->
-                <div class="panel-card" style="margin-bottom: 24px;">
-                    <div class="analytics-head" style="margin-bottom: 10px;">
-                        <div>
-                            <h3>🏪 Registered Dealers &amp; Linked Grain Ledger</h3>
-                            <p style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Live link between Govt Supply, Dealer Hopper Refills, and Shop Reserve Left.</p>
-                        </div>
-                    </div>
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Shop &amp; Machine ID</th>
-                                    <th>Dealer Details</th>
-                                    <th>Govt Supplied</th>
-                                    <th>Filled in Hopper</th>
-                                    <th>Reserve Left</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="dealers-ledger-list"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="two-col-grid">
-                    <!-- Issue Stock to Dealer -->
-                    <div class="panel-card">
-                        <h3>🚚 Supply Government Grain to Dealer</h3>
-                        <p class="panel-sub">Select a registered Dealer to supply FCI stock to their Shop Reserve. They fill batches from that reserve into the machine hopper.</p>
-                        <div class="input-group" style="margin-bottom: 12px;">
-                            <label for="issue-dealer-select">Select Target Dealer</label>
-                            <select id="issue-dealer-select"></select>
-                        </div>
-                        <div class="form-grid-2" style="margin-bottom: 12px;">
-                            <div class="input-group">
-                                <label for="issue-kg-input">Stock Supplied (KG)</label>
-                                <input type="number" id="issue-kg-input" step="1" min="1" value="100.0">
-                            </div>
-                            <div class="input-group">
-                                <label for="issue-challan-input">FCI Challan / Truck No.</label>
-                                <input type="text" id="issue-challan-input" value="FCI-TRK-2026" placeholder="e.g. FCI-CH-104">
-                            </div>
-                        </div>
-                        <div class="input-group" style="margin-bottom: 16px;">
-                            <label for="issue-note-input">Allocation Notes</label>
-                            <input type="text" id="issue-note-input" value="Monthly PDS Allocation to Dealer" placeholder="e.g. December Grain Dispatch">
-                        </div>
-                        <button type="button" id="submit-issue-btn" class="primary-btn small-btn" style="width: 100%;">🚚 Supply Stock to Selected Dealer</button>
-                    </div>
-
-                    <!-- Government Supply Dispatch History (Govt -> Dealer) -->
-                    <div class="panel-card">
-                        <h3>🏛️ Government Supply History (Govt → Dealer)</h3>
-                        <p class="panel-sub">All grain dispatches allocated by Government Admin linked to Dealer Shop IDs.</p>
-                        <div class="table-container" style="margin-top: 12px; max-height: 300px; overflow-y: auto;">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Date &amp; Time</th>
-                                        <th>Challan No.</th>
-                                        <th>Dealer Supplied To</th>
-                                        <th>Supplied KG</th>
-                                        <th>Allocation Notes</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="govt-issues-list"></tbody>
-                            </table>
-                        </div>
-                    </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Shop ID</th>
+                                <th>Dealer</th>
+                                <th>Govt Supplied</th>
+                                <th>Filled in Hopper</th>
+                                <th>Reserve Left</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dealers-ledger-list"></tbody>
+                    </table>
                 </div>
             </div>
 
@@ -551,6 +473,25 @@
                                 </tr>
                             </thead>
                             <tbody id="dealer-actions-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Government Supply Dispatch History (Govt -> Dealer) -->
+                <div class="panel-card" style="margin-top: 24px;">
+                    <h3>🏛️ Government Supply History (Govt → Dealer)</h3>
+                    <div class="table-container" style="margin-top: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Challan No.</th>
+                                    <th>Dealer Supplied To</th>
+                                    <th>Supplied KG</th>
+                                    <th>Allocation Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="govt-issues-list"></tbody>
                         </table>
                     </div>
                 </div>
@@ -1155,7 +1096,44 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v7"></script>
+    <!-- Supply Grain to Dealer Modal -->
+    <div id="supply-modal-overlay" class="modal-overlay hidden">
+        <div class="modal-card" style="max-width: 460px;">
+            <div class="modal-header">
+                <div class="modal-header-text">
+                    <h3 id="smod-title">Supply Grain to Dealer</h3>
+                    <p class="modal-subtitle" id="smod-subtitle">Allocate FCI grain to dealer reserve.</p>
+                </div>
+                <button type="button" id="smod-close" class="modal-close-icon" title="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-section">
+                    <input type="hidden" id="smod-shop-id">
+                    <div class="input-group" style="margin-bottom: 12px;">
+                        <label for="smod-kg-input">Quantity to Supply (KG) <span class="req">*</span></label>
+                        <input type="number" id="smod-kg-input" min="1" step="1" value="100">
+                    </div>
+                    <div class="input-group" style="margin-bottom: 12px;">
+                        <label for="smod-challan-input">FCI Challan / Truck No.</label>
+                        <input type="text" id="smod-challan-input" value="FCI-TRK-2026" placeholder="e.g. FCI-CH-104">
+                    </div>
+                    <div class="input-group">
+                        <label for="smod-note-input">Notes</label>
+                        <input type="text" id="smod-note-input" value="Govt PDS Supply" placeholder="e.g. Monthly Allocation">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div class="modal-footer-hint">Updates Dealer &amp; Admin Ledger</div>
+                <div class="modal-footer-actions">
+                    <button type="button" id="smod-cancel" class="modal-btn btn-cancel">Cancel</button>
+                    <button type="button" id="smod-save" class="modal-btn btn-save"><span>Supply Grain</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <script src="/static/admin.js?v=20261206_v8"></script>
 </body>
 
 </html>
