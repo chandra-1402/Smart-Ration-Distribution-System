@@ -49,13 +49,13 @@ body {
 }
 
 .login-card {
-    background: #ffffff;
+    background: linear-gradient(180deg, #f0fdf4 0%, #fefce8 100%);
     border-radius: 20px;
     width: 100%;
     max-width: 480px;
     padding: 36px;
-    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.10);
-    border: 1.5px solid var(--border);
+    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.14);
+    border: 1.5px solid #86efac;
     position: relative;
     overflow: hidden;
     text-align: center;
@@ -227,22 +227,21 @@ body {
     text-decoration: underline;
 }
 
-/* --- Main Dashboard (White • Green • Yellow Matching Admin) --- */
+/* --- Main Dashboard (Forest Green Header + Yellow Stripe on Pure White Canvas) --- */
 .top-nav {
     position: sticky;
     top: 0;
     z-index: 100;
-    background: #ffffff;
-    color: var(--text);
-    border-top: 4px solid var(--green);
-    border-bottom: 2px solid var(--yellow);
+    background: linear-gradient(90deg, var(--navy) 0%, var(--green) 100%);
+    color: #ffffff;
+    border-bottom: 3px solid var(--yellow);
     padding: 12px 32px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    box-shadow: 0 4px 14px rgba(21, 128, 61, 0.08);
+    box-shadow: 0 4px 16px rgba(20, 83, 45, 0.18);
 }
 
 .nav-brand {
@@ -255,8 +254,8 @@ body {
     width: 42px;
     height: 42px;
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--green) 0%, var(--navy) 100%);
-    color: var(--yellow);
+    background: var(--yellow);
+    color: var(--navy);
     border: 1.5px solid #fde047;
     display: flex;
     align-items: center;
@@ -269,17 +268,17 @@ body {
 .nav-brand h2 {
     font-size: 18px;
     font-weight: 800;
-    color: var(--navy);
+    color: #ffffff;
 }
 
 .nav-brand h2 span {
-    color: var(--green);
+    color: var(--yellow);
     font-weight: 700;
 }
 
 .nav-brand p {
     font-size: 12px;
-    color: var(--muted);
+    color: #dcfce7;
     font-weight: 500;
 }
 
@@ -291,13 +290,13 @@ body {
 }
 
 .cycle-pill {
-    background: #f0fdf4;
-    color: var(--navy);
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
     font-size: 12.5px;
     font-weight: 700;
     padding: 7px 12px;
     border-radius: 8px;
-    border: 1px solid #bbf7d0;
+    border: 1px solid rgba(250, 204, 21, 0.55);
 }
 
 .nav-btn {
@@ -312,13 +311,14 @@ body {
 }
 
 .nav-btn.secondary {
-    background: #ffffff;
+    background: var(--yellow);
     color: var(--navy);
-    border: 1.5px solid #bbf7d0;
+    border: 1px solid #ca8a04;
+    font-weight: 700;
 }
 
 .nav-btn.secondary:hover {
-    background: #f0fdf4;
+    background: #f59e0b;
 }
 
 .nav-btn.primary-link {
@@ -354,11 +354,11 @@ body {
 
 /* Hero Card */
 .hero-card {
-    background: var(--surface);
+    background: #f6fef9;
     border-radius: 18px;
     padding: 24px 28px;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
-    border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgba(21, 128, 61, 0.06);
+    border: 1.5px solid #bbf7d0;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -516,17 +516,17 @@ body {
 }
 
 .kpi-card {
-    background: var(--surface);
+    background: #f0fdf4;
     border-radius: 16px;
     padding: 20px 22px;
-    border: 1px solid var(--border);
+    border: 1.5px solid #bbf7d0;
     border-top: 4px solid var(--navy);
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.06);
 }
 
-.kpi-card.accent-blue { border-top-color: var(--green); }
-.kpi-card.accent-green { border-top-color: var(--green); }
-.kpi-card.accent-saffron { border-top-color: var(--yellow); }
+.kpi-card.accent-blue { background: #f0fdf4; border-color: #bbf7d0; border-top-color: var(--green); }
+.kpi-card.accent-green { background: #f0fdf4; border-color: #bbf7d0; border-top-color: var(--green); }
+.kpi-card.accent-saffron { background: #fefce8; border-color: #fde047; border-top-color: var(--yellow); }
 
 .kpi-label {
     display: block;
@@ -827,8 +827,9 @@ body {
 .count-pill {
     font-size: 11.5px;
     font-weight: 700;
-    background: #f1f5f9;
-    color: #334155;
+    background: var(--yellow-soft);
+    color: #713f12;
+    border: 1px solid #fde047;
     padding: 4px 10px;
     border-radius: 999px;
     white-space: nowrap;
@@ -836,6 +837,9 @@ body {
 
 .table-scroll {
     overflow-x: auto;
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #bbf7d0;
 }
 
 .portal-table {
@@ -970,20 +974,23 @@ body {
     grid-template-columns: repeat(5, 1fr);
 }
 
-.kpi-card.accent-purple { border-top-color: var(--yellow); }
+.kpi-card.accent-purple { background: #fefce8; border-color: #fde047; border-top-color: var(--yellow); }
 .kpi-card.accent-purple .kpi-val { color: #a16207; }
 
 .members-card,
-.notices-card {
-    background: var(--surface);
+.notices-card,
+.history-card {
+    background: #f6fef9;
     border-radius: 18px;
     padding: 22px 24px;
-    border: 1px solid var(--border);
+    border: 1.5px solid #bbf7d0;
     border-top: 4px solid var(--green);
-    box-shadow: 0 4px 16px rgba(21, 128, 61, 0.05);
+    box-shadow: 0 4px 16px rgba(21, 128, 61, 0.06);
 }
 
 .notices-card {
+    background: #fefdf2;
+    border-color: #fde047;
     border-top-color: var(--yellow);
 }
 

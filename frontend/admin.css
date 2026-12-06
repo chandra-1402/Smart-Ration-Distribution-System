@@ -46,13 +46,13 @@ body {
     display: flex;
 }
 .login-card {
-    background: #ffffff;
+    background: linear-gradient(180deg, #f0fdf4 0%, #fefce8 100%);
     padding: 40px;
     border-radius: 20px;
     width: 100%;
     max-width: 400px;
-    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.10);
-    border: 1.5px solid var(--border);
+    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.14);
+    border: 1.5px solid #86efac;
     border-top: 6px solid var(--yellow);
     border-bottom: 4px solid var(--green);
 }
@@ -119,15 +119,14 @@ body {
     position: sticky;
     top: 0;
     z-index: 1000;
-    background: #ffffff;
-    border-top: 4px solid var(--primary);
-    border-bottom: 2px solid var(--yellow);
+    background: linear-gradient(90deg, var(--primary-dark) 0%, var(--primary) 100%);
+    border-bottom: 3px solid var(--yellow);
     padding: 10px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    box-shadow: 0 4px 14px rgba(21, 128, 61, 0.08);
+    box-shadow: 0 4px 16px rgba(20, 83, 45, 0.18);
 }
 
 .topbar-left {
@@ -144,9 +143,9 @@ body {
     height: 40px;
     padding: 0 12px;
     border-radius: 10px;
-    border: 1.5px solid #bbf7d0;
-    background: #f0fdf4;
-    color: var(--primary-dark);
+    border: 1.5px solid rgba(250, 204, 21, 0.65);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
@@ -154,9 +153,9 @@ body {
 }
 
 .hamburger-btn:hover {
-    background: var(--yellow-soft);
-    border-color: var(--saffron);
-    color: #713f12;
+    background: var(--yellow);
+    border-color: var(--yellow);
+    color: var(--primary-dark);
 }
 
 .brand-mark {
@@ -166,8 +165,8 @@ body {
 }
 
 .brand-pill {
-    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-    color: var(--yellow);
+    background: var(--yellow);
+    color: var(--primary-dark);
     font-weight: 800;
     font-size: 12px;
     padding: 6px 10px;
@@ -179,13 +178,13 @@ body {
 .brand-title {
     font-size: 15.5px;
     font-weight: 800;
-    color: var(--primary-dark);
+    color: #ffffff;
     line-height: 1.1;
 }
 
 .brand-sub {
     font-size: 11px;
-    color: var(--text-muted);
+    color: #dcfce7;
     font-weight: 600;
 }
 
@@ -193,16 +192,16 @@ body {
     display: flex;
     align-items: center;
     gap: 6px;
-    background: #f0fdf4;
+    background: rgba(255, 255, 255, 0.14);
     padding: 4px;
     border-radius: 12px;
-    border: 1px solid #bbf7d0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .topbar-pill {
     border: none;
     background: transparent;
-    color: var(--text-muted);
+    color: #dcfce7;
     font-size: 13px;
     font-weight: 600;
     padding: 7px 14px;
@@ -212,14 +211,15 @@ body {
 }
 
 .topbar-pill:hover {
-    color: var(--primary-dark);
-    background: rgba(255, 255, 255, 0.8);
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.16);
 }
 
 .topbar-pill.active {
-    background: var(--primary);
-    color: #ffffff;
-    box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);
+    background: var(--yellow);
+    color: var(--primary-dark);
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
 }
 
 .topbar-right {
@@ -426,16 +426,18 @@ body {
 }
 
 .stat-card {
-    background: var(--card-bg);
+    background: #f0fdf4;
     padding: 20px 22px;
     border-radius: 14px;
-    box-shadow: 0 4px 10px rgba(21, 128, 61, 0.04);
-    border: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.06);
+    border: 1.5px solid #bbf7d0;
     border-top: 4px solid var(--primary);
 }
 
 .stat-card.accent-yellow {
-    border-top-color: var(--yellow);
+    background: #fefce8;
+    border-color: #fde047;
+    border-top-color: var(--saffron);
 }
 
 .stat-card h3 {
@@ -1419,15 +1421,17 @@ body {
 }
 
 .analytics-card, .panel-card {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
+    background: #f6fef9;
+    border: 1.5px solid #bbf7d0;
     border-top: 4px solid var(--primary);
     border-radius: 14px;
     padding: 22px 24px;
-    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.04);
+    box-shadow: 0 4px 14px rgba(21, 128, 61, 0.06);
 }
 
 .panel-card.accent-yellow {
+    background: #fefdf2;
+    border-color: #fde047;
     border-top-color: var(--yellow);
 }
 

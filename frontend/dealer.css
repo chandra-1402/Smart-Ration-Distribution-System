@@ -35,11 +35,11 @@ body {
 }
 
 .card {
-    background: #ffffff;
+    background: linear-gradient(180deg, #f0fdf4 0%, #fefce8 100%);
     border-radius: 20px;
     padding: 34px 32px;
-    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.10);
-    border: 1.5px solid var(--border);
+    box-shadow: 0 18px 42px rgba(21, 128, 61, 0.14);
+    border: 2px solid #86efac;
     position: relative;
     overflow: hidden;
     text-align: center;
@@ -98,8 +98,8 @@ h1 {
     font-size: 15px;
     font-weight: 600;
     color: var(--navy);
-    background: #f8fafc;
-    border: 2px solid var(--border);
+    background: #ffffff;
+    border: 2px solid #bbf7d0;
     border-radius: 12px;
     outline: none;
 }
@@ -213,10 +213,11 @@ h1 {
 .mini-stat strong { font-size: 15px; font-weight: 800; }
 
 .hopper-box {
-    background: #fefce8;
+    background: #ffffff;
     border: 1.5px solid #fde047;
     border-radius: 16px;
     padding: 20px;
+    box-shadow: 0 4px 12px rgba(234, 179, 8, 0.10);
 }
 
 .hopper-pill {
