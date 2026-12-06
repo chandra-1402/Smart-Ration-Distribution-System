@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v2">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v3">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -59,7 +59,6 @@
                     <h2>Government Command Dashboard</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                         <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn" style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
-                        <button type="button" id="dash-quick-lock-btn" class="primary-btn small-btn" style="background: #334155;">🔒 Machine Lock</button>
                     </div>
                 </div>
 
@@ -494,15 +493,11 @@
 
                 <div class="machine-status-card">
                     <div class="machine-header">
-                        <div>
-                            <h3>Hardware Mode &amp; Remote Authority</h3>
-                            <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="mach-lock-note">Machine is currently unlocked and ready to serve citizens.</p>
-                        </div>
+                        <h3>Hardware Mode</h3>
                         <span class="mode-badge" id="mach-mode-badge">HARDWARE</span>
                     </div>
 
                     <div class="machine-controls-bar">
-                        <button type="button" id="mach-lock-toggle-btn" class="primary-btn small-btn" style="background: #dc2626;">🔒 Lock Machine Remotely</button>
                         <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn" style="background: #2563eb;">⚙️ Switch to Simulation Mode</button>
                         <button type="button" id="mach-abort-btn" class="primary-btn small-btn" style="background: #ea580c;">🛑 Emergency Stop Dispense</button>
                     </div>
@@ -907,7 +902,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v2"></script>
+        <script src="/static/admin.js?v=20261206_v3"></script>
 </body>
 
 </html>

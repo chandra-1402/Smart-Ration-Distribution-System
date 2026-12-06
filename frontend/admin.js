@@ -82,9 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const openBulkFromBenBtn = document.getElementById('open-bulk-from-ben-btn');
     if (openBulkFromBenBtn) openBulkFromBenBtn.addEventListener('click', () => switchAdminView('notices'));
 
-    const dashQuickLockBtn = document.getElementById('dash-quick-lock-btn');
-    if (dashQuickLockBtn) dashQuickLockBtn.addEventListener('click', () => toggleRemoteMachineLock());
-
     logoutBtn.addEventListener('click', (e) => {
         e.preventDefault();
         adminToken = null;
@@ -132,12 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? 'var(--error)'
                 : 'var(--success)';
 
-            currentMachineState.is_locked = !!data.is_locked;
             currentMachineState.hardware_mode = !!data.hardware_mode;
-            if (dashQuickLockBtn) {
-                dashQuickLockBtn.textContent = data.is_locked ? '🔓 Unlock Machine' : '🔒 Machine Lock';
-                dashQuickLockBtn.style.background = data.is_locked ? '#15803d' : '#334155';
-            }
 
             // Analytics Charts
             const sb = data.status_breakdown || { not_taken: 0, partial: 0, full: 0 };
@@ -590,29 +582,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const refreshAuditBtn = document.getElementById('refresh-audit-btn');
     if (refreshAuditBtn) refreshAuditBtn.addEventListener('click', loadSecurityView);
 
-    async function toggleRemoteMachineLock() {
-        const nextLock = !currentMachineState.is_locked;
-        let reason = null;
-        if (nextLock) {
-            reason = prompt('Enter reason for locking the ration kiosk:', 'Routine Stock Refill & Inspection');
-            if (reason === null) return;
-        }
-        const res = await fetch('/api/admin/machine/lock', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ is_locked: nextLock, lock_reason: reason })
-        });
-        const data = await res.json();
-        if (res.ok) {
-            alert(data.message);
-            loadDashboard();
-            loadMachineStatus();
-        }
-    }
-
-    const machLockToggleBtn = document.getElementById('mach-lock-toggle-btn');
-    if (machLockToggleBtn) machLockToggleBtn.addEventListener('click', toggleRemoteMachineLock);
-
     const machModeToggleBtn = document.getElementById('mach-mode-toggle-btn');
     if (machModeToggleBtn) {
         machModeToggleBtn.addEventListener('click', async () => {
@@ -647,25 +616,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch(`/api/machine/status?t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             
-            currentMachineState.is_locked = !!data.is_locked;
             currentMachineState.hardware_mode = (data.mode === 'HARDWARE');
 
             const modeBadge = document.getElementById('mach-mode-badge');
             if (modeBadge) {
-                modeBadge.textContent = data.is_locked ? `${data.mode} (LOCKED)` : data.mode;
-                modeBadge.style.backgroundColor = data.is_locked ? 'var(--error)' : (data.mode === 'HARDWARE' ? 'var(--success)' : 'var(--saffron)');
-            }
-
-            const lockNote = document.getElementById('mach-lock-note');
-            if (lockNote) {
-                lockNote.textContent = data.is_locked
-                    ? `🔒 Kiosk LOCKED: ${data.lock_reason || 'Maintenance'}`
-                    : '🟢 Kiosk is unlocked and authorized to dispense.';
-            }
-
-            if (machLockToggleBtn) {
-                machLockToggleBtn.textContent = data.is_locked ? '🔓 Unlock Machine' : '🔒 Lock Machine Remotely';
-                machLockToggleBtn.style.background = data.is_locked ? '#15803d' : '#dc2626';
+                modeBadge.textContent = data.mode;
+                modeBadge.style.backgroundColor = data.mode === 'HARDWARE' ? 'var(--success)' : 'var(--saffron)';
             }
             if (machModeToggleBtn) {
                 machModeToggleBtn.textContent = data.mode === 'HARDWARE'
