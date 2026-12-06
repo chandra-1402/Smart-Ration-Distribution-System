@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const photoEl = document.getElementById('p-photo');
         const placeholderEl = document.getElementById('p-photo-placeholder');
         if (d.photo_url) {
-            photoEl.src = `${d.photo_url}?t=${Date.now()}`;
+            photoEl.src = d.photo_url.startsWith('data:') ? d.photo_url : `${d.photo_url}?t=${Date.now()}`;
             photoEl.classList.remove('hidden');
             placeholderEl.classList.add('hidden');
         } else {
@@ -253,8 +253,11 @@ document.addEventListener('DOMContentLoaded', () => {
             allPeople.forEach(person => {
                 const card = document.createElement('div');
                 card.className = 'portal-member-item';
-                const avatarHtml = person.photo_url
-                    ? `<img src="${person.photo_url}?t=${Date.now()}" alt="${person.name}">`
+                const memberPhotoSrc = person.photo_url
+                    ? (person.photo_url.startsWith('data:') ? person.photo_url : `${person.photo_url}?t=${Date.now()}`)
+                    : '';
+                const avatarHtml = memberPhotoSrc
+                    ? `<img src="${memberPhotoSrc}" alt="${person.name}">`
                     : '👤';
                 const ageStr = person.age ? ` • Age ${person.age}` : '';
                 const faceStr = person.photo_url ? ' • ✓ Face Auth Ready' : '';

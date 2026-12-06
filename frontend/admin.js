@@ -333,8 +333,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         filtered.forEach(b => {
             const tr = document.createElement('tr');
-            const photoHtml = b.photo_url 
-                ? `<img src="${b.photo_url}?t=${Date.now()}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--success);" title="Enrolled Face">`
+            const photoSrc = b.photo_url ? (b.photo_url.startsWith('data:') ? b.photo_url : `${b.photo_url}?t=${Date.now()}`) : '';
+            const photoHtml = photoSrc
+                ? `<img src="${photoSrc}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--success);" title="Enrolled Face">`
                 : `<span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #dc2626; font-weight: 600;">No Face</span>`;
 
             const cat = b.card_category || 'PHH';
@@ -414,7 +415,78 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    async function loadStorageStatus() {
+        const banner = document.getElementById('ben-storage-banner');
+        if (!banner) return;
+        try {
+            const res = await fetch(`/api/system/storage-status?t=${Date.now()}`, { cache: 'no-store' });
+            if (!res.ok) return;
+            const st = await res.json();
+            banner.style.display = 'flex';
+            if (st.persistent) {
+                banner.style.background = '#ecfdf5';
+                banner.style.border = '1px solid #86efac';
+                banner.style.color = '#14532d';
+                banner.innerHTML = `<div><strong>✅ Permanent Database Active:</strong> ${st.label} — Beneficiaries &amp; face photos persist across sleeps and redeploys.</div>`;
+            } else {
+                banner.style.background = '#fefce8';
+                banner.style.border = '1px solid #facc15';
+                banner.style.color = '#713f12';
+                banner.innerHTML = `<div><strong>⚠️ Temporary Cloud Storage Mode (${st.label}):</strong> Free hosting resets local files after ~15m sleep or deploy. Add <code>DATABASE_URL</code> (free Neon/Supabase/Render PostgreSQL) in Render Environment Settings to keep new beneficiaries forever, or use <strong>⬇ Backup</strong>.</div>`;
+            }
+        } catch(e) {}
+    }
+
+    const exportBackupBtn = document.getElementById('export-backup-btn');
+    if (exportBackupBtn) {
+        exportBackupBtn.addEventListener('click', async () => {
+            try {
+                const res = await fetch(`/api/admin/backup?t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error('Backup failed');
+                const data = await res.json();
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `rationsetu-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                alert('Error exporting backup: ' + e.message);
+            }
+        });
+    }
+
+    const restoreBackupBtn = document.getElementById('restore-backup-btn');
+    const restoreBackupFile = document.getElementById('restore-backup-file');
+    if (restoreBackupBtn && restoreBackupFile) {
+        restoreBackupBtn.addEventListener('click', () => restoreBackupFile.click());
+        restoreBackupFile.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const payload = JSON.parse(text);
+                const res = await fetch('/api/admin/restore', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const out = await res.json();
+                if (!res.ok) throw new Error(out.detail || 'Restore failed');
+                alert(out.message);
+                loadBeneficiaries();
+                loadDashboard();
+            } catch (err) {
+                alert('Restore failed: ' + err.message);
+            } finally {
+                restoreBackupFile.value = '';
+            }
+        });
+    }
+
     async function loadBeneficiaries() {
+        loadStorageStatus();
         try {
             const res = await fetch(`/api/beneficiaries?t=${Date.now()}`, { cache: 'no-store' });
             allBeneficiariesCache = await res.json();
@@ -1509,7 +1581,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (bData && bData.photo_url) {
             if (photoPreview) {
-                photoPreview.src = `${bData.photo_url}?t=${Date.now()}`;
+                photoPreview.src = bData.photo_url.startsWith('data:') ? bData.photo_url : `${bData.photo_url}?t=${Date.now()}`;
                 photoPreview.classList.remove('hidden');
             }
             if (photoPlaceholder) photoPlaceholder.classList.add('hidden');

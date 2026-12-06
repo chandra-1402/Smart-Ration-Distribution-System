@@ -301,11 +301,16 @@
                 <div class="header-row">
                     <h2>Beneficiaries &amp; Households</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button id="export-backup-btn" class="primary-btn small-btn outline-green-btn" title="Download JSON backup including face photos">⬇ Backup</button>
+                        <button id="restore-backup-btn" class="primary-btn small-btn outline-green-btn" title="Restore beneficiaries and photos from JSON backup">⬆ Restore</button>
+                        <input type="file" id="restore-backup-file" accept=".json,application/json" style="display:none;">
                         <button id="open-bulk-from-ben-btn" class="primary-btn small-btn yellow-btn">📢 Grant Bonus / Update All</button>
                         <button id="rollover-month-btn" class="primary-btn small-btn outline-green-btn">↻ Next Month Rollover</button>
                         <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
                     </div>
                 </div>
+
+                <div id="ben-storage-banner" style="margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; font-size: 13px; display: none; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;"></div>
 
                 <!-- Search & Filter Bar -->
                 <div class="filter-toolbar">
@@ -1290,7 +1295,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v14"></script>
+        <script src="/static/admin.js?v=20261206_v15"></script>
 </body>
 
 </html>

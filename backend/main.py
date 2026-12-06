@@ -14,7 +14,7 @@ import asyncio
 from datetime import datetime
 
 import models
-from database import get_db, engine, Base, UPLOADS_DIR, FACES_DIR, AUDIT_DIR, IS_POSTGRES
+from database import get_db, engine, Base, UPLOADS_DIR, FACES_DIR, AUDIT_DIR, IS_POSTGRES, DATA_DIR
 
 app = FastAPI(title="Smart Ration Distribution API")
 
@@ -2166,6 +2166,172 @@ def abort_active_dispense():
             jdata["status"] = "STOPPED"
             aborted = True
     return {"aborted": aborted, "message": "Emergency STOP sent to dispenser!" if aborted else "No active dispense running."}
+
+# --- Cloud Storage Mode & Backup / Restore Endpoints ---
+
+@app.get("/api/system/storage-status")
+def get_storage_status(db: Session = Depends(get_db)):
+    """Report whether data persists across cloud container restarts/redeploys."""
+    if IS_POSTGRES:
+        mode = "postgresql"
+        persistent = True
+        label = "PostgreSQL (Permanent Cloud Database)"
+    elif DATA_DIR:
+        mode = "persistent_disk"
+        persistent = True
+        label = f"Persistent Disk ({DATA_DIR})"
+    else:
+        mode = "ephemeral_sqlite"
+        persistent = False
+        label = "Temporary Local SQLite (Resets on Cloud Sleep/Redeploy)"
+
+    return {
+        "persistent": persistent,
+        "mode": mode,
+        "label": label,
+        "beneficiaries_count": db.query(models.Beneficiary).count()
+    }
+
+@app.get("/api/admin/backup")
+def export_admin_backup(db: Session = Depends(get_db)):
+    """Export all beneficiaries, family members, embedded face photos, and transactions as JSON."""
+    bens = db.query(models.Beneficiary).all()
+    ben_list = []
+    for b in bens:
+        members = [{
+            "name": m.name,
+            "relation": m.relation,
+            "age": m.age,
+            "photo_url": m.photo_url,
+            "photo_data": m.photo_data
+        } for m in (b.members or [])]
+        ben_list.append({
+            "beneficiary_id": b.beneficiary_id,
+            "name": b.name,
+            "family_members": b.family_members,
+            "monthly_entitlement": b.monthly_entitlement,
+            "bonus_quantity": b.bonus_quantity,
+            "bonus_reason": b.bonus_reason,
+            "carryover_quantity": b.carryover_quantity,
+            "collected_quantity": b.collected_quantity,
+            "preferred_monthly_limit": b.preferred_monthly_limit,
+            "current_month_label": b.current_month_label,
+            "card_category": b.card_category,
+            "phone_number": b.phone_number,
+            "address": b.address,
+            "status": b.status,
+            "photo_url": b.photo_url,
+            "photo_data": b.photo_data,
+            "members": members
+        })
+
+    txns = [{
+        "transaction_id": t.transaction_id,
+        "beneficiary_id": t.beneficiary_id,
+        "target_quantity": t.target_quantity,
+        "actual_quantity": t.actual_quantity,
+        "status": t.status,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "completed_at": t.completed_at.isoformat() if t.completed_at else None
+    } for t in db.query(models.Transaction).all()]
+
+    return {
+        "exported_at": datetime.utcnow().isoformat(),
+        "version": 1,
+        "beneficiaries": ben_list,
+        "transactions": txns
+    }
+
+class BackupRestoreRequest(BaseModel):
+    beneficiaries: List[dict]
+    transactions: Optional[List[dict]] = []
+
+@app.post("/api/admin/restore")
+def restore_admin_backup(req: BackupRestoreRequest, db: Session = Depends(get_db)):
+    """Upsert beneficiaries, face photos, members, and transactions from a JSON backup."""
+    restored_bens = 0
+    for item in (req.beneficiaries or []):
+        bid = str(item.get("beneficiary_id") or "").strip()
+        name = str(item.get("name") or "").strip()
+        if not bid or not name:
+            continue
+
+        b = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == bid).first()
+        if not b:
+            b = models.Beneficiary(beneficiary_id=bid, name=name, family_members=1, monthly_entitlement=5.0)
+            db.add(b)
+            db.flush()
+
+        b.name = name
+        b.family_members = int(item.get("family_members") or 1)
+        b.monthly_entitlement = float(item.get("monthly_entitlement") or 0.0)
+        b.bonus_quantity = float(item.get("bonus_quantity") or 0.0)
+        b.bonus_reason = item.get("bonus_reason")
+        b.carryover_quantity = float(item.get("carryover_quantity") or 0.0)
+        b.collected_quantity = float(item.get("collected_quantity") or 0.0)
+        b.preferred_monthly_limit = item.get("preferred_monthly_limit")
+        b.current_month_label = item.get("current_month_label") or datetime.now().strftime("%Y-%m")
+        b.card_category = item.get("card_category") or "PHH"
+        b.phone_number = item.get("phone_number")
+        b.address = item.get("address")
+        b.status = item.get("status") or "Active"
+        b.photo_url = item.get("photo_url") or f"/uploads/faces/{bid}_registered.jpg"
+        if item.get("photo_data"):
+            b.photo_data = item["photo_data"]
+            _restore_face_to_disk(b.photo_data, f"{bid}_registered.jpg")
+
+        members_in = item.get("members")
+        if isinstance(members_in, list):
+            db.query(models.FamilyMember).filter(models.FamilyMember.beneficiary_id == bid).delete()
+            for idx, m in enumerate(members_in):
+                m_name = str(m.get("name") or "").strip()
+                if not m_name:
+                    continue
+                m_fname = f"{bid}_member_{idx + 1}.jpg"
+                m_url = m.get("photo_url")
+                m_data = m.get("photo_data")
+                if m_data:
+                    _restore_face_to_disk(m_data, m_fname)
+                    m_url = m_url or f"/uploads/faces/{m_fname}"
+                db.add(models.FamilyMember(
+                    beneficiary_id=bid,
+                    name=m_name,
+                    relation=m.get("relation") or "Member",
+                    age=m.get("age"),
+                    photo_url=m_url,
+                    photo_data=m_data
+                ))
+        restored_bens += 1
+
+    restored_txns = 0
+    for tx in (req.transactions or []):
+        tx_id = str(tx.get("transaction_id") or "").strip()
+        if not tx_id:
+            continue
+        if db.query(models.Transaction).filter(models.Transaction.transaction_id == tx_id).first():
+            continue
+        created_at = datetime.utcnow()
+        completed_at = datetime.utcnow()
+        try:
+            if tx.get("created_at"):
+                created_at = datetime.fromisoformat(str(tx["created_at"]).replace("Z", ""))
+            if tx.get("completed_at"):
+                completed_at = datetime.fromisoformat(str(tx["completed_at"]).replace("Z", ""))
+        except Exception:
+            pass
+        db.add(models.Transaction(
+            transaction_id=tx_id,
+            beneficiary_id=str(tx.get("beneficiary_id") or ""),
+            target_quantity=float(tx.get("target_quantity") or 0.0),
+            actual_quantity=float(tx.get("actual_quantity") or 0.0),
+            status=tx.get("status") or "Completed",
+            created_at=created_at,
+            completed_at=completed_at
+        ))
+        restored_txns += 1
+
+    db.commit()
+    return {"message": f"Restored {restored_bens} beneficiaries and {restored_txns} transactions."}
 
 # --- Citizen / Beneficiary Self-Service Portal Endpoints ---
 
