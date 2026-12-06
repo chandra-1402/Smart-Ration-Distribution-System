@@ -51,30 +51,72 @@ async def add_no_cache_headers(request, call_next):
 # In-memory store for active dispenses
 active_dispenses: Dict[str, dict] = {}
 
+# Hardware Mode config
+HARDWARE_MODE = True
+hardware_active_job: dict = None
+last_hardware_sync_time = None
+hardware_diagnostics: dict = {}
+
 def ensure_schema_migrations():
     """Safely create new tables and add new columns to SQLite without disturbing existing records."""
     Base.metadata.create_all(bind=engine)
     default_month = datetime.now().strftime("%Y-%m")
     with engine.connect() as conn:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(beneficiaries)")).fetchall()]
-        if "carryover_quantity" not in cols:
-            conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN carryover_quantity FLOAT DEFAULT 0.0"))
-        if "preferred_monthly_limit" not in cols:
-            conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN preferred_monthly_limit FLOAT"))
-        if "current_month_label" not in cols:
-            conn.execute(text(f"ALTER TABLE beneficiaries ADD COLUMN current_month_label VARCHAR DEFAULT '{default_month}'"))
+        migrations = [
+            ("carryover_quantity", "FLOAT DEFAULT 0.0"),
+            ("preferred_monthly_limit", "FLOAT"),
+            ("current_month_label", f"VARCHAR DEFAULT '{default_month}'"),
+            ("bonus_quantity", "FLOAT DEFAULT 0.0"),
+            ("bonus_reason", "VARCHAR"),
+            ("card_category", "VARCHAR DEFAULT 'PHH'"),
+            ("phone_number", "VARCHAR"),
+            ("address", "VARCHAR"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in cols:
+                conn.execute(text(f"ALTER TABLE beneficiaries ADD COLUMN {col_name} {col_def}"))
         conn.execute(text("UPDATE beneficiaries SET carryover_quantity = 0.0 WHERE carryover_quantity IS NULL"))
+        conn.execute(text("UPDATE beneficiaries SET bonus_quantity = 0.0 WHERE bonus_quantity IS NULL"))
+        conn.execute(text("UPDATE beneficiaries SET card_category = 'PHH' WHERE card_category IS NULL"))
         conn.execute(text(f"UPDATE beneficiaries SET current_month_label = '{default_month}' WHERE current_month_label IS NULL"))
         conn.commit()
+
+def get_machine_settings(db: Session) -> models.MachineSettings:
+    """Fetch singleton MachineSettings record, creating it with defaults if missing."""
+    settings = db.query(models.MachineSettings).filter(models.MachineSettings.id == 1).first()
+    if not settings:
+        settings = models.MachineSettings(
+            id=1,
+            hopper_stock_kg=100.0,
+            total_loaded_kg=100.0,
+            low_stock_threshold_kg=15.0,
+            is_locked=False,
+            hardware_mode=HARDWARE_MODE
+        )
+        db.add(settings)
+        db.commit()
+        db.refresh(settings)
+    return settings
+
+def deduct_hopper_stock(db: Session, dispensed_kg: float):
+    """Deduct dispensed grain weight from machine silo stock."""
+    settings = get_machine_settings(db)
+    settings.hopper_stock_kg = round(max(0.0, (settings.hopper_stock_kg or 0.0) - dispensed_kg), 3)
 
 # Auto-sync schema & beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
 @app.on_event("startup")
 def sync_beneficiary_photos_on_startup():
+    global HARDWARE_MODE
     try:
         ensure_schema_migrations()
         db = next(get_db())
+        settings = get_machine_settings(db)
+        HARDWARE_MODE = bool(settings.hardware_mode)
+
         faces_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
         os.makedirs(faces_dir, exist_ok=True)
+        os.makedirs(os.path.join(os.path.dirname(__file__), "uploads", "audit"), exist_ok=True)
         
         beneficiaries = db.query(models.Beneficiary).all()
         updated = False
@@ -103,13 +145,24 @@ def find_beneficiary_by_code(db: Session, beneficiary_id: str) -> Optional[model
     return ben
 
 def serialize_beneficiary(b: models.Beneficiary) -> dict:
-    """Serialize beneficiary record along with carry-over and withdrawal limit fields."""
+    """Serialize beneficiary record along with family members, bonus, carry-over, and limits."""
+    members_list = [{
+        "id": m.id,
+        "name": m.name,
+        "relation": m.relation,
+        "age": m.age,
+        "photo_url": m.photo_url
+    } for m in (b.members or [])]
+
     return {
         "id": b.id,
         "beneficiary_id": b.beneficiary_id,
         "name": b.name,
         "family_members": b.family_members,
+        "members": members_list,
         "monthly_entitlement": round(b.monthly_entitlement or 0.0, 3),
+        "bonus_quantity": round(b.bonus_quantity or 0.0, 3),
+        "bonus_reason": b.bonus_reason,
         "carryover_quantity": round(b.carryover_quantity or 0.0, 3),
         "total_quota": b.total_quota,
         "collected_quantity": round(b.collected_quantity or 0.0, 3),
@@ -118,15 +171,12 @@ def serialize_beneficiary(b: models.Beneficiary) -> dict:
         "withdrawable_now": b.withdrawable_now,
         "reserved_for_next_month": b.reserved_for_next_month,
         "current_month_label": b.current_month_label or datetime.now().strftime("%Y-%m"),
+        "card_category": b.card_category or "PHH",
+        "phone_number": b.phone_number or "",
+        "address": b.address or "",
         "status": b.status,
         "photo_url": b.photo_url
     }
-
-# Hardware Mode config
-HARDWARE_MODE = True
-hardware_active_job: dict = None
-last_hardware_sync_time = None
-hardware_diagnostics: dict = {}
 
 class ConnectionManager:
     def __init__(self):
@@ -151,7 +201,7 @@ manager = ConnectionManager()
 # --- Simulation Service ---
 async def simulation_task(job_id: str, target_weight: float, beneficiary_id: str):
     current_weight = 0.0
-    active_dispenses[job_id] = {"target": target_weight, "current": current_weight, "status": "DISPENSING"}
+    active_dispenses[job_id] = {"target": target_weight, "current": current_weight, "status": "DISPENSING", "beneficiary_id": beneficiary_id}
     
     while current_weight < target_weight:
         # Simulate realistic weight increase (0.25kg every ~300ms)
@@ -201,10 +251,11 @@ async def simulation_task(job_id: str, target_weight: float, beneficiary_id: str
             )
             db.add(txn)
             
-            # Update beneficiary collected quantity
+            # Update beneficiary collected quantity & deduct silo stock
             beneficiary = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == beneficiary_id).first()
             if beneficiary:
                 beneficiary.collected_quantity = round((beneficiary.collected_quantity or 0.0) + target_weight, 3)
+            deduct_hopper_stock(db, target_weight)
                 
             # Update job status
             job = db.query(models.DispenseJob).filter(models.DispenseJob.job_id == job_id).first()
@@ -263,6 +314,11 @@ class VerifyRequest(BaseModel):
 
 @app.post("/api/beneficiaries/verify")
 def verify_beneficiary(req: VerifyRequest, db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    if settings.is_locked:
+        reason = settings.lock_reason or "Machine temporarily locked for maintenance/inspection."
+        raise HTTPException(status_code=403, detail=f"MACHINE LOCKED: {reason}")
+
     beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
     if not beneficiary:
@@ -348,7 +404,7 @@ def verify_faces_deep(live_img_cv2, reg_img_cv2):
         "confidence": confidence
     }
 
-def save_registered_face(beneficiary_id: str, photo_base64: str) -> Optional[str]:
+def save_registered_face(beneficiary_id: str, photo_base64: str, filename_override: Optional[str] = None) -> Optional[str]:
     if not photo_base64:
         return None
     try:
@@ -361,18 +417,29 @@ def save_registered_face(beneficiary_id: str, photo_base64: str) -> Optional[str
         if img is not None:
             uploads_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
             os.makedirs(uploads_dir, exist_ok=True)
-            filepath = os.path.join(uploads_dir, f"{beneficiary_id}_registered.jpg")
+            fname = filename_override or f"{beneficiary_id}_registered.jpg"
+            filepath = os.path.join(uploads_dir, fname)
             cv2.imwrite(filepath, img)
-            return f"/uploads/faces/{beneficiary_id}_registered.jpg"
+            return f"/uploads/faces/{fname}"
     except Exception as e:
         print(f"Error saving registered face: {e}")
     return None
 
+def save_audit_snapshot(beneficiary_id: str, img, matched: bool) -> Optional[str]:
+    try:
+        audit_dir = os.path.join(os.path.dirname(__file__), "uploads", "audit")
+        os.makedirs(audit_dir, exist_ok=True)
+        tag = "MATCH" if matched else "MISMATCH"
+        fname = f"{tag}_{beneficiary_id}_{datetime.now().strftime('%Y%m%d%H%M%S%f')}.jpg"
+        cv2.imwrite(os.path.join(audit_dir, fname), img)
+        return f"/uploads/audit/{fname}"
+    except Exception as e:
+        print(f"Error saving audit snapshot: {e}")
+        return None
+
 @app.post("/api/beneficiaries/verify-face")
 def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db)):
-    beneficiary = db.query(models.Beneficiary).filter(
-        models.Beneficiary.beneficiary_id == req.beneficiary_id
-    ).first()
+    beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
     if not beneficiary:
         raise HTTPException(status_code=404, detail="Beneficiary not found")
@@ -380,7 +447,7 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
     if beneficiary.status != models.BeneficiaryStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="Beneficiary is inactive")
         
-    if beneficiary.remaining_quantity <= 0:
+    if beneficiary.withdrawable_now <= 0:
         raise HTTPException(status_code=400, detail="Quota exhausted for this beneficiary")
 
     img_data = req.image_base64
@@ -397,44 +464,83 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
     if img is None:
         raise HTTPException(status_code=400, detail="Could not decode image")
 
-    # Check if beneficiary has registered face data
-    if not beneficiary.photo_url:
+    # Collect candidate registered faces (primary holder + any registered family members)
+    candidates = []
+    if beneficiary.photo_url:
+        reg_rel_path = beneficiary.photo_url.lstrip("/")
+        reg_full_path = os.path.join(os.path.dirname(__file__), reg_rel_path)
+        if not os.path.exists(reg_full_path):
+            reg_full_path = os.path.join(os.path.dirname(__file__), "uploads", "faces", f"{beneficiary.beneficiary_id}_registered.jpg")
+        if os.path.exists(reg_full_path):
+            candidates.append((None, reg_full_path))
+
+    for member in (beneficiary.members or []):
+        if member.photo_url:
+            m_path = os.path.join(os.path.dirname(__file__), member.photo_url.lstrip("/"))
+            if os.path.exists(m_path):
+                candidates.append((f"{member.name} ({member.relation})", m_path))
+
+    if not candidates:
         raise HTTPException(
             status_code=400,
-            detail=f"No face photo enrolled for {beneficiary.name} ({beneficiary.beneficiary_id}). Please enroll their face photo in the Admin Dashboard first."
+            detail=f"No face photo enrolled for {beneficiary.name} ({beneficiary.beneficiary_id}). Please enroll face photo in the Admin Dashboard first."
         )
 
-    reg_rel_path = beneficiary.photo_url.lstrip("/")
-    reg_full_path = os.path.join(os.path.dirname(__file__), reg_rel_path)
-    if not os.path.exists(reg_full_path):
-        reg_full_path = os.path.join(os.path.dirname(__file__), "uploads", "faces", f"{beneficiary.beneficiary_id}_registered.jpg")
+    best_result = None
+    matched_member_name = None
+    any_live_detected = True
 
-    if not os.path.exists(reg_full_path):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Registered face file missing for {beneficiary.name}. Please re-upload in the Admin Dashboard."
-        )
+    for member_label, reg_path in candidates:
+        reg_img = cv2.imread(reg_path)
+        if reg_img is None:
+            continue
+        res = verify_faces_deep(img, reg_img)
+        if not res.get("face_detected_live"):
+            any_live_detected = False
+            best_result = res
+            break
+        if res.get("face_detected_reg"):
+            if best_result is None or res.get("cos_sim", -1) > best_result.get("cos_sim", -1):
+                best_result = res
+                matched_member_name = member_label
+            if res.get("match"):
+                break
 
-    reg_img = cv2.imread(reg_full_path)
-    if reg_img is None:
+    if best_result is None:
         raise HTTPException(status_code=500, detail="Could not read registered face image from disk.")
 
-    # 1:1 REAL DEEP LEARNING BIOMETRIC MATCHING (FaceNet InceptionResnetV1)
-    result = verify_faces_deep(img, reg_img)
-    if not result.get("face_detected_live"):
+    if not any_live_detected or not best_result.get("face_detected_live"):
+        audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, False)
+        db.add(models.BiometricAuditLog(
+            beneficiary_id=beneficiary.beneficiary_id,
+            attempted_name=beneficiary.name,
+            matched=False,
+            confidence=0.0,
+            cos_sim=0.0,
+            snapshot_url=audit_url,
+            reason="No live face detected in frame"
+        ))
+        db.commit()
         raise HTTPException(
             status_code=400,
-            detail=result.get("detail", "No face detected in live camera feed. Please position your face inside the oval.")
+            detail=best_result.get("detail", "No face detected in live camera feed. Please position your face inside the oval.")
         )
 
-    if not result.get("face_detected_reg"):
-        raise HTTPException(
-            status_code=400,
-            detail=result.get("detail", f"Could not detect face in {beneficiary.name}'s profile photo.")
-        )
+    confidence = best_result.get("confidence", 0.0)
+    cos_sim = best_result.get("cos_sim", 0.0)
 
-    confidence = result["confidence"]
-    if not result["match"]:
+    if not best_result.get("match"):
+        audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, False)
+        db.add(models.BiometricAuditLog(
+            beneficiary_id=beneficiary.beneficiary_id,
+            attempted_name=beneficiary.name,
+            matched=False,
+            confidence=confidence,
+            cos_sim=cos_sim,
+            snapshot_url=audit_url,
+            reason="Face not Matched"
+        ))
+        db.commit()
         raise HTTPException(
             status_code=400,
             detail="Face not Matched"
@@ -448,16 +554,29 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
     cv2.imwrite(filepath, img)
     photo_url = f"/uploads/faces/{filename}"
 
+    db.add(models.BiometricAuditLog(
+        beneficiary_id=beneficiary.beneficiary_id,
+        attempted_name=beneficiary.name,
+        matched=True,
+        confidence=confidence,
+        cos_sim=cos_sim,
+        matched_member_name=matched_member_name,
+        snapshot_url=photo_url,
+        reason=f"Verified via {matched_member_name}" if matched_member_name else "Verified Primary Beneficiary"
+    ))
+    db.commit()
+
     return {
         "success": True,
         "face_detected": True,
         "liveness_verified": True,
         "match_confidence": confidence,
-        "similarity_score": result["cos_sim"],
+        "similarity_score": cos_sim,
         "beneficiary_id": beneficiary.beneficiary_id,
         "name": beneficiary.name,
+        "matched_member": matched_member_name,
         "photo_url": photo_url,
-        "message": f"Aadhaar Biometric Authenticated! Match Confidence: {confidence}%"
+        "message": f"Biometric Authenticated! Match Confidence: {confidence}%"
     }
 
 @app.post("/api/dispense/reset")
@@ -474,6 +593,11 @@ from fastapi import BackgroundTasks
 
 @app.post("/api/dispense/start")
 def start_dispensing(req: StartDispenseRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    if settings.is_locked:
+        reason = settings.lock_reason or "Machine locked by administrator."
+        raise HTTPException(status_code=403, detail=f"MACHINE LOCKED: {reason}")
+
     beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
     if not beneficiary or beneficiary.withdrawable_now <= 0:
@@ -538,6 +662,11 @@ async def hardware_sync(req: HardwareSyncRequest, db: Session = Depends(get_db))
     if not hardware_active_job:
         return {"status": "IDLE"}
         
+    settings = get_machine_settings(db)
+    if settings.is_locked:
+        hardware_active_job["status"] = "COMPLETED"
+        return {"status": "STOP", "target_weight": hardware_active_job["target_weight"], "job_id": hardware_active_job["job_id"], "beneficiary_name": hardware_active_job.get("beneficiary_name", "")}
+        
     job_id = hardware_active_job["job_id"]
     target_weight = hardware_active_job["target_weight"]
     beneficiary_id = hardware_active_job["beneficiary_id"]
@@ -588,6 +717,7 @@ async def hardware_sync(req: HardwareSyncRequest, db: Session = Depends(get_db))
             beneficiary = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == beneficiary_id).first()
             if beneficiary:
                 beneficiary.collected_quantity = round((beneficiary.collected_quantity or 0.0) + req.current_weight, 3)
+            deduct_hopper_stock(db, req.current_weight)
                 
             job = db.query(models.DispenseJob).filter(models.DispenseJob.job_id == job_id).first()
             if job:
@@ -637,19 +767,40 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 
 @app.get("/api/dashboard/stats")
 def get_dashboard_stats(db: Session = Depends(get_db)):
-    total_beneficiaries = db.query(models.Beneficiary).count()
+    beneficiaries = db.query(models.Beneficiary).all()
+    total_beneficiaries = len(beneficiaries)
     
-    # Transactions today (simplified for SQLite)
     today_txns = db.query(models.Transaction).filter(
         models.Transaction.status == models.TransactionStatus.COMPLETED.value
     ).all()
     
     today_count = len(today_txns)
-    total_dispensed = sum(t.actual_quantity for t in today_txns)
+    total_dispensed = round(sum(t.actual_quantity for t in today_txns), 3)
     
+    settings = get_machine_settings(db)
+    mismatch_alerts = db.query(models.BiometricAuditLog).filter(models.BiometricAuditLog.matched == False).count()
+    active_notices = db.query(models.GovtAnnouncement).filter(models.GovtAnnouncement.is_active == True).count()
+
+    not_taken = sum(1 for b in beneficiaries if (b.collected_quantity or 0.0) <= 0)
+    partial = sum(1 for b in beneficiaries if (b.collected_quantity or 0.0) > 0 and b.remaining_quantity > 0)
+    full = sum(1 for b in beneficiaries if (b.collected_quantity or 0.0) > 0 and b.remaining_quantity <= 0)
+
+    total_quota_pool = round(sum(b.total_quota for b in beneficiaries), 3)
+    total_collected_pool = round(sum(b.collected_quantity or 0.0 for b in beneficiaries), 3)
+    total_remaining_pool = round(sum(b.remaining_quantity for b in beneficiaries), 3)
+    total_bonus_pool = round(sum(b.bonus_quantity or 0.0 for b in beneficiaries), 3)
+    total_carryover_pool = round(sum(b.carryover_quantity or 0.0 for b in beneficiaries), 3)
+
+    category_counts: Dict[str, int] = {}
+    for b in beneficiaries:
+        cat = b.card_category or "PHH"
+        category_counts[cat] = category_counts.get(cat, 0) + 1
+
     # Check Hardware Heartbeat
     machine_status = "ONLINE"
-    if HARDWARE_MODE:
+    if settings.is_locked:
+        machine_status = "LOCKED"
+    elif HARDWARE_MODE:
         global last_hardware_sync_time
         if last_hardware_sync_time:
             delta = (datetime.now() - last_hardware_sync_time).total_seconds()
@@ -662,7 +813,25 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         "total_beneficiaries": total_beneficiaries,
         "today_transactions": today_count,
         "ration_dispensed": total_dispensed,
-        "machine_status": machine_status
+        "machine_status": machine_status,
+        "is_locked": bool(settings.is_locked),
+        "lock_reason": settings.lock_reason or "",
+        "hardware_mode": bool(HARDWARE_MODE),
+        "hopper_stock_kg": round(settings.hopper_stock_kg or 0.0, 3),
+        "total_loaded_kg": round(settings.total_loaded_kg or 0.0, 3),
+        "low_stock_threshold_kg": round(settings.low_stock_threshold_kg or 15.0, 3),
+        "is_low_stock": (settings.hopper_stock_kg or 0.0) <= (settings.low_stock_threshold_kg or 15.0),
+        "mismatch_alerts": mismatch_alerts,
+        "active_notices": active_notices,
+        "status_breakdown": {"not_taken": not_taken, "partial": partial, "full": full},
+        "quota_analytics": {
+            "total_pool": total_quota_pool,
+            "collected": total_collected_pool,
+            "remaining": total_remaining_pool,
+            "bonus": total_bonus_pool,
+            "carryover": total_carryover_pool
+        },
+        "category_counts": category_counts
     }
 
 @app.get("/api/reports")
@@ -692,16 +861,55 @@ def get_beneficiaries(db: Session = Depends(get_db)):
     beneficiaries = db.query(models.Beneficiary).all()
     return [serialize_beneficiary(b) for b in beneficiaries]
 
+class FamilyMemberInput(BaseModel):
+    name: str
+    relation: str = "Member"
+    age: Optional[int] = None
+    photo_url: Optional[str] = None
+    photo_base64: Optional[str] = None
+
 class BeneficiaryCreateUpdate(BaseModel):
     beneficiary_id: str
     name: str
     family_members: int
     monthly_entitlement: float
+    bonus_quantity: Optional[float] = 0.0
+    bonus_reason: Optional[str] = None
     collected_quantity: float
     carryover_quantity: Optional[float] = 0.0
     preferred_monthly_limit: Optional[float] = None
+    card_category: Optional[str] = "PHH"
+    phone_number: Optional[str] = None
+    address: Optional[str] = None
     status: str
     photo_base64: Optional[str] = None
+    members: Optional[List[FamilyMemberInput]] = None
+
+def _sync_household_members(db: Session, beneficiary: models.Beneficiary, members_input: List[FamilyMemberInput]):
+    """Replace household members list cleanly while preserving/saving member face photos."""
+    db.query(models.FamilyMember).filter(
+        models.FamilyMember.beneficiary_id == beneficiary.beneficiary_id
+    ).delete()
+    for idx, m in enumerate(members_input):
+        m_name = (m.name or "").strip()
+        if not m_name:
+            continue
+        photo_url = m.photo_url
+        if m.photo_base64:
+            saved = save_registered_face(
+                beneficiary.beneficiary_id,
+                m.photo_base64,
+                filename_override=f"{beneficiary.beneficiary_id}_member_{idx + 1}.jpg"
+            )
+            if saved:
+                photo_url = saved
+        db.add(models.FamilyMember(
+            beneficiary_id=beneficiary.beneficiary_id,
+            name=m_name,
+            relation=m.relation or "Member",
+            age=m.age,
+            photo_url=photo_url
+        ))
 
 @app.post("/api/beneficiaries")
 def create_beneficiary(req: BeneficiaryCreateUpdate, db: Session = Depends(get_db)):
@@ -710,20 +918,29 @@ def create_beneficiary(req: BeneficiaryCreateUpdate, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail="Beneficiary ID already exists")
         
     photo_url = save_registered_face(req.beneficiary_id, req.photo_base64) if req.photo_base64 else None
+    member_count = max(req.family_members, len(req.members or []))
     
     new_b = models.Beneficiary(
         beneficiary_id=req.beneficiary_id,
         name=req.name,
-        family_members=req.family_members,
+        family_members=member_count,
         monthly_entitlement=req.monthly_entitlement,
+        bonus_quantity=req.bonus_quantity or 0.0,
+        bonus_reason=req.bonus_reason,
         carryover_quantity=req.carryover_quantity or 0.0,
         collected_quantity=req.collected_quantity,
         preferred_monthly_limit=req.preferred_monthly_limit,
         current_month_label=datetime.now().strftime("%Y-%m"),
+        card_category=req.card_category or "PHH",
+        phone_number=req.phone_number,
+        address=req.address,
         status=req.status,
         photo_url=photo_url
     )
     db.add(new_b)
+    db.flush()
+    if req.members is not None:
+        _sync_household_members(db, new_b, req.members)
     db.commit()
     return {"message": "Created successfully"}
 
@@ -735,21 +952,304 @@ def update_beneficiary(id: int, req: BeneficiaryCreateUpdate, db: Session = Depe
         
     b.beneficiary_id = req.beneficiary_id
     b.name = req.name
-    b.family_members = req.family_members
+    b.family_members = max(req.family_members, len(req.members or [])) if req.members is not None else req.family_members
     b.monthly_entitlement = req.monthly_entitlement
+    b.bonus_quantity = req.bonus_quantity if req.bonus_quantity is not None else (b.bonus_quantity or 0.0)
+    b.bonus_reason = req.bonus_reason
     b.carryover_quantity = req.carryover_quantity if req.carryover_quantity is not None else (b.carryover_quantity or 0.0)
     b.collected_quantity = req.collected_quantity
     if req.preferred_monthly_limit is not None:
         b.preferred_monthly_limit = req.preferred_monthly_limit
+    b.card_category = req.card_category or b.card_category or "PHH"
+    b.phone_number = req.phone_number
+    b.address = req.address
     b.status = req.status
     
     if req.photo_base64:
         saved_url = save_registered_face(b.beneficiary_id, req.photo_base64)
         if saved_url:
             b.photo_url = saved_url
+
+    if req.members is not None:
+        _sync_household_members(db, b, req.members)
             
     db.commit()
     return {"message": "Updated successfully"}
+
+@app.patch("/api/admin/beneficiaries/{id}/status")
+def toggle_beneficiary_status(id: int, db: Session = Depends(get_db)):
+    b = db.query(models.Beneficiary).filter(models.Beneficiary.id == id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Beneficiary not found")
+    b.status = (
+        models.BeneficiaryStatus.INACTIVE.value
+        if b.status == models.BeneficiaryStatus.ACTIVE.value
+        else models.BeneficiaryStatus.ACTIVE.value
+    )
+    db.commit()
+    return {"status": b.status, "message": f"{b.name} is now {b.status}"}
+
+@app.delete("/api/beneficiaries/{id}")
+def delete_beneficiary(id: int, db: Session = Depends(get_db)):
+    b = db.query(models.Beneficiary).filter(models.Beneficiary.id == id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Beneficiary not found")
+    ben_code = b.beneficiary_id
+    db.query(models.FamilyMember).filter(models.FamilyMember.beneficiary_id == ben_code).delete()
+    db.query(models.QuotaLedger).filter(models.QuotaLedger.beneficiary_id == ben_code).delete()
+    db.query(models.DispenseJob).filter(models.DispenseJob.beneficiary_id == ben_code).delete()
+    db.query(models.Transaction).filter(models.Transaction.beneficiary_id == ben_code).delete()
+    db.delete(b)
+    db.commit()
+    return {"message": f"Beneficiary {ben_code} deleted successfully"}
+
+# --- Government Bulk Operations, Announcements, Stock & Audit APIs ---
+
+class BulkQuotaRequest(BaseModel):
+    action: str  # "add_bonus", "set_base", "per_member_base"
+    amount_kg: float
+    reason: Optional[str] = "Government Quota Revision"
+    target_category: str = "ALL"  # ALL, AAY, PHH, BPL, APL
+    create_announcement: bool = True
+
+@app.post("/api/admin/bulk-quota")
+def apply_bulk_quota(req: BulkQuotaRequest, db: Session = Depends(get_db)):
+    if req.amount_kg < 0:
+        raise HTTPException(status_code=400, detail="Amount cannot be negative")
+
+    query = db.query(models.Beneficiary).filter(models.Beneficiary.status == models.BeneficiaryStatus.ACTIVE.value)
+    if req.target_category != "ALL":
+        query = query.filter(models.Beneficiary.card_category == req.target_category)
+
+    targets = query.all()
+    if not targets:
+        raise HTTPException(status_code=404, detail="No active beneficiaries match the selected category")
+
+    for b in targets:
+        if req.action == "add_bonus":
+            b.bonus_quantity = round((b.bonus_quantity or 0.0) + req.amount_kg, 3)
+            b.bonus_reason = req.reason or "Special Govt Bonus"
+        elif req.action == "set_base":
+            b.monthly_entitlement = round(req.amount_kg, 3)
+        elif req.action == "per_member_base":
+            members_n = max(1, b.family_members or 1)
+            b.monthly_entitlement = round(req.amount_kg * members_n, 3)
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported bulk action")
+
+    if req.create_announcement:
+        cat_label = "All Ration Card Holders" if req.target_category == "ALL" else f"{req.target_category} Card Holders"
+        if req.action == "add_bonus":
+            msg = f"Government has granted +{req.amount_kg:.2f} KG extra bonus ration ({req.reason or 'Special Allocation'}) to {cat_label}. Your Citizen Portal quota has been updated automatically."
+        elif req.action == "set_base":
+            msg = f"Monthly entitlement revised to {req.amount_kg:.2f} KG ({req.reason or 'Govt Order'}) for {cat_label}."
+        else:
+            msg = f"Entitlement updated to {req.amount_kg:.2f} KG per family member ({req.reason or 'NFSA Update'}) for {cat_label}."
+
+        db.add(models.GovtAnnouncement(
+            title=req.reason or "Government Quota Update",
+            message=msg,
+            badge_type="BONUS" if req.action == "add_bonus" else "INFO",
+            target_category=req.target_category,
+            is_active=True
+        ))
+
+    db.commit()
+    return {
+        "message": f"Updated {len(targets)} beneficiaries ({req.target_category}) successfully.",
+        "updated_count": len(targets)
+    }
+
+class AnnouncementCreate(BaseModel):
+    title: str
+    message: str
+    badge_type: str = "INFO"  # BONUS, ALERT, INFO
+    target_category: str = "ALL"
+
+@app.get("/api/announcements")
+def get_public_announcements(category: Optional[str] = None, db: Session = Depends(get_db)):
+    q = db.query(models.GovtAnnouncement).filter(models.GovtAnnouncement.is_active == True)
+    rows = q.order_by(models.GovtAnnouncement.created_at.desc()).all()
+    if category:
+        rows = [r for r in rows if r.target_category in ("ALL", category)]
+    return [{
+        "id": r.id,
+        "title": r.title,
+        "message": r.message,
+        "badge_type": r.badge_type,
+        "target_category": r.target_category,
+        "created_at": r.created_at.isoformat()
+    } for r in rows]
+
+@app.get("/api/admin/announcements")
+def get_all_announcements(db: Session = Depends(get_db)):
+    rows = db.query(models.GovtAnnouncement).order_by(models.GovtAnnouncement.created_at.desc()).all()
+    return [{
+        "id": r.id,
+        "title": r.title,
+        "message": r.message,
+        "badge_type": r.badge_type,
+        "target_category": r.target_category,
+        "is_active": r.is_active,
+        "created_at": r.created_at.isoformat()
+    } for r in rows]
+
+@app.post("/api/admin/announcements")
+def create_announcement(req: AnnouncementCreate, db: Session = Depends(get_db)):
+    ann = models.GovtAnnouncement(
+        title=req.title.strip(),
+        message=req.message.strip(),
+        badge_type=req.badge_type,
+        target_category=req.target_category,
+        is_active=True
+    )
+    db.add(ann)
+    db.commit()
+    return {"message": "Announcement published successfully"}
+
+@app.patch("/api/admin/announcements/{id}/toggle")
+def toggle_announcement(id: int, db: Session = Depends(get_db)):
+    ann = db.query(models.GovtAnnouncement).filter(models.GovtAnnouncement.id == id).first()
+    if not ann:
+        raise HTTPException(status_code=404, detail="Not found")
+    ann.is_active = not ann.is_active
+    db.commit()
+    return {"is_active": ann.is_active}
+
+@app.delete("/api/admin/announcements/{id}")
+def delete_announcement(id: int, db: Session = Depends(get_db)):
+    ann = db.query(models.GovtAnnouncement).filter(models.GovtAnnouncement.id == id).first()
+    if not ann:
+        raise HTTPException(status_code=404, detail="Not found")
+    db.delete(ann)
+    db.commit()
+    return {"message": "Deleted announcement"}
+
+# --- Stock Inventory & Refill ---
+
+class StockRefillRequest(BaseModel):
+    added_kg: float
+    supplier_note: Optional[str] = "FCI Godown Refill"
+
+@app.get("/api/admin/stock")
+def get_stock_status(db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    txns = db.query(models.Transaction).filter(
+        models.Transaction.status == models.TransactionStatus.COMPLETED.value
+    ).all()
+    total_dispensed = round(sum(t.actual_quantity for t in txns), 3)
+    refills = db.query(models.StockRefillLog).order_by(models.StockRefillLog.created_at.desc()).all()
+    expected_remaining = round(max(0.0, (settings.total_loaded_kg or 0.0) - total_dispensed), 3)
+    variance = round((settings.hopper_stock_kg or 0.0) - expected_remaining, 3)
+
+    return {
+        "hopper_stock_kg": round(settings.hopper_stock_kg or 0.0, 3),
+        "total_loaded_kg": round(settings.total_loaded_kg or 0.0, 3),
+        "total_dispensed_kg": total_dispensed,
+        "expected_stock_kg": expected_remaining,
+        "variance_kg": variance,
+        "low_stock_threshold_kg": round(settings.low_stock_threshold_kg or 15.0, 3),
+        "is_low_stock": (settings.hopper_stock_kg or 0.0) <= (settings.low_stock_threshold_kg or 15.0),
+        "refills": [{
+            "id": r.id,
+            "added_kg": r.added_kg,
+            "previous_stock": r.previous_stock,
+            "new_stock": r.new_stock,
+            "supplier_note": r.supplier_note,
+            "created_at": r.created_at.isoformat()
+        } for r in refills]
+    }
+
+@app.post("/api/admin/stock/refill")
+def refill_hopper_stock(req: StockRefillRequest, db: Session = Depends(get_db)):
+    if req.added_kg <= 0:
+        raise HTTPException(status_code=400, detail="Refill amount must be greater than 0 KG")
+    settings = get_machine_settings(db)
+    prev = round(settings.hopper_stock_kg or 0.0, 3)
+    new_val = round(prev + req.added_kg, 3)
+    settings.hopper_stock_kg = new_val
+    settings.total_loaded_kg = round((settings.total_loaded_kg or 0.0) + req.added_kg, 3)
+    db.add(models.StockRefillLog(
+        added_kg=round(req.added_kg, 3),
+        previous_stock=prev,
+        new_stock=new_val,
+        supplier_note=req.supplier_note or "Godown Refill"
+    ))
+    db.commit()
+    return {"message": f"Added +{req.added_kg:.2f} KG to machine silo (Total: {new_val:.2f} KG)", "hopper_stock_kg": new_val}
+
+# --- Biometric Security Audit Logs ---
+
+@app.get("/api/admin/audit-logs")
+def get_biometric_audit_logs(db: Session = Depends(get_db)):
+    logs = db.query(models.BiometricAuditLog).order_by(models.BiometricAuditLog.created_at.desc()).limit(100).all()
+    return {
+        "total_checks": len(logs),
+        "mismatch_count": sum(1 for l in logs if not l.matched),
+        "matched_count": sum(1 for l in logs if l.matched),
+        "logs": [{
+            "id": l.id,
+            "beneficiary_id": l.beneficiary_id,
+            "attempted_name": l.attempted_name,
+            "matched": l.matched,
+            "confidence": l.confidence,
+            "cos_sim": l.cos_sim,
+            "matched_member_name": l.matched_member_name,
+            "snapshot_url": l.snapshot_url,
+            "reason": l.reason,
+            "created_at": l.created_at.isoformat()
+        } for l in logs]
+    }
+
+# --- Remote Machine Lock, Mode Toggle & Emergency Abort ---
+
+class MachineLockRequest(BaseModel):
+    is_locked: bool
+    lock_reason: Optional[str] = "Locked by Government Administrator"
+
+@app.post("/api/admin/machine/lock")
+def set_machine_lock(req: MachineLockRequest, db: Session = Depends(get_db)):
+    global hardware_active_job
+    settings = get_machine_settings(db)
+    settings.is_locked = req.is_locked
+    settings.lock_reason = req.lock_reason if req.is_locked else None
+    if req.is_locked and hardware_active_job:
+        hardware_active_job["status"] = "COMPLETED"
+    db.commit()
+    return {
+        "is_locked": settings.is_locked,
+        "lock_reason": settings.lock_reason,
+        "message": "Machine LOCKED remotely." if settings.is_locked else "Machine UNLOCKED and ready for service."
+    }
+
+class MachineModeRequest(BaseModel):
+    hardware_mode: bool
+
+@app.post("/api/admin/machine/mode")
+def set_machine_mode(req: MachineModeRequest, db: Session = Depends(get_db)):
+    global HARDWARE_MODE
+    settings = get_machine_settings(db)
+    settings.hardware_mode = req.hardware_mode
+    HARDWARE_MODE = req.hardware_mode
+    db.commit()
+    return {
+        "hardware_mode": HARDWARE_MODE,
+        "mode": "HARDWARE" if HARDWARE_MODE else "SIMULATION",
+        "message": f"Switched to {'ESP32 Hardware' if HARDWARE_MODE else 'Software Simulation'} Mode."
+    }
+
+@app.post("/api/admin/machine/abort")
+def abort_active_dispense():
+    global hardware_active_job
+    aborted = False
+    if hardware_active_job and hardware_active_job.get("status") == "DISPENSING":
+        hardware_active_job["status"] = "COMPLETED"
+        aborted = True
+    for jid, jdata in active_dispenses.items():
+        if jdata.get("status") == "DISPENSING":
+            jdata["status"] = "STOPPED"
+            aborted = True
+    return {"aborted": aborted, "message": "Emergency STOP sent to dispenser!" if aborted else "No active dispense running."}
 
 # --- Citizen / Beneficiary Self-Service Portal Endpoints ---
 
@@ -770,6 +1270,20 @@ def get_beneficiary_portal_overview(beneficiary_id: str, db: Session = Depends(g
     completed_txns = [t for t in txns if t.status == models.TransactionStatus.COMPLETED.value]
     last_taken_at = completed_txns[0].completed_at.isoformat() if completed_txns else None
     all_time_collected = round(sum(t.actual_quantity for t in completed_txns), 3)
+    settings = get_machine_settings(db)
+
+    cat = b.card_category or "PHH"
+    announcements = db.query(models.GovtAnnouncement).filter(
+        models.GovtAnnouncement.is_active == True
+    ).order_by(models.GovtAnnouncement.created_at.desc()).all()
+    matched_announcements = [{
+        "id": a.id,
+        "title": a.title,
+        "message": a.message,
+        "badge_type": a.badge_type,
+        "target_category": a.target_category,
+        "created_at": a.created_at.isoformat()
+    } for a in announcements if a.target_category in ("ALL", cat)]
 
     if (b.collected_quantity or 0.0) <= 0:
         ration_status = "NOT_TAKEN"
@@ -783,6 +1297,9 @@ def get_beneficiary_portal_overview(beneficiary_id: str, db: Session = Depends(g
         "ration_status": ration_status,
         "has_taken_ration": (b.collected_quantity or 0.0) > 0,
         "last_taken_at": last_taken_at,
+        "machine_locked": bool(settings.is_locked),
+        "lock_reason": settings.lock_reason,
+        "announcements": matched_announcements,
         "total_transactions_count": len(txns),
         "total_all_time_collected": max(all_time_collected, round(b.collected_quantity or 0.0, 3)),
         "transactions": [{
@@ -877,7 +1394,7 @@ def rollover_month_quotas(db: Session = Depends(get_db)):
         ledger_entry = models.QuotaLedger(
             beneficiary_id=b.beneficiary_id,
             month_label=closing_month,
-            base_entitlement=round(b.monthly_entitlement or 0.0, 3),
+            base_entitlement=round((b.monthly_entitlement or 0.0) + (b.bonus_quantity or 0.0), 3),
             carryover_in=carryover_in,
             collected=collected,
             carryover_out=unused,
@@ -886,6 +1403,8 @@ def rollover_month_quotas(db: Session = Depends(get_db)):
         db.add(ledger_entry)
 
         b.carryover_quantity = unused
+        b.bonus_quantity = 0.0
+        b.bonus_reason = None
         b.collected_quantity = 0.0
         b.preferred_monthly_limit = None
         b.current_month_label = next_month
@@ -922,9 +1441,16 @@ def clear_transactions(db: Session = Depends(get_db)):
     return {"message": "All transactions cleared successfully"}
 
 @app.get("/api/machine/status")
-def get_machine_status():
+def get_machine_status(db: Session = Depends(get_db)):
+    settings = get_machine_settings(db)
+    base_payload = {
+        "is_locked": bool(settings.is_locked),
+        "lock_reason": settings.lock_reason or "",
+        "hopper_stock_kg": round(settings.hopper_stock_kg or 0.0, 3),
+        "is_low_stock": (settings.hopper_stock_kg or 0.0) <= (settings.low_stock_threshold_kg or 15.0),
+        "active_job": hardware_active_job if HARDWARE_MODE else (list(active_dispenses.values())[0] if active_dispenses else None)
+    }
     if HARDWARE_MODE:
-        # Check if ESP32 has pinged in the last 5 seconds
         is_online = False
         if last_hardware_sync_time:
             delta = (datetime.now() - last_hardware_sync_time).total_seconds()
@@ -933,19 +1459,21 @@ def get_machine_status():
                 
         if is_online:
             return {
-                "status": "ONLINE",
+                **base_payload,
+                "status": "LOCKED" if settings.is_locked else "ONLINE",
                 "mode": "HARDWARE",
                 "components": {
                     "esp32": "Connected",
                     "arduino": "Connected",
                     "load_cell": "Active",
-                    "servo": "Active",
+                    "servo": "Locked" if settings.is_locked else "Active",
                     "buzzer": "Active"
                 }
             }
         else:
             return {
-                "status": "OFFLINE",
+                **base_payload,
+                "status": "LOCKED" if settings.is_locked else "OFFLINE",
                 "mode": "HARDWARE",
                 "components": {
                     "esp32": "Disconnected",
@@ -957,13 +1485,14 @@ def get_machine_status():
             }
     else:
         return {
-            "status": "ONLINE",
+            **base_payload,
+            "status": "LOCKED" if settings.is_locked else "ONLINE",
             "mode": "SIMULATION",
             "components": {
                 "esp32": "Simulation Ready",
                 "arduino": "Simulation Ready",
                 "load_cell": "Simulation Active",
-                "servo": "Simulation Active",
+                "servo": "Locked" if settings.is_locked else "Simulation Active",
                 "buzzer": "Simulation Active"
             }
         }

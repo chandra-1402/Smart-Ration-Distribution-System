@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Enum, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Enum, ForeignKey
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
@@ -27,18 +27,30 @@ class Beneficiary(Base):
     name = Column(String, nullable=False)
     family_members = Column(Integer, nullable=False)
     monthly_entitlement = Column(Float, nullable=False)
+    bonus_quantity = Column(Float, default=0.0)
+    bonus_reason = Column(String, nullable=True)
     carryover_quantity = Column(Float, default=0.0)
     collected_quantity = Column(Float, default=0.0)
     preferred_monthly_limit = Column(Float, nullable=True)
     current_month_label = Column(String, default=lambda: datetime.now().strftime("%Y-%m"))
+    card_category = Column(String, default="PHH")
+    phone_number = Column(String, nullable=True)
+    address = Column(String, nullable=True)
     status = Column(String, default=BeneficiaryStatus.ACTIVE.value)
     photo_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    members = relationship("FamilyMember", back_populates="household", cascade="all, delete-orphan")
+
     @property
     def total_quota(self):
-        return round((self.monthly_entitlement or 0.0) + (self.carryover_quantity or 0.0), 3)
+        return round(
+            (self.monthly_entitlement or 0.0)
+            + (self.carryover_quantity or 0.0)
+            + (self.bonus_quantity or 0.0),
+            3,
+        )
 
     @property
     def remaining_quantity(self):
@@ -88,6 +100,66 @@ class Admin(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     role = Column(String, default="admin")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class FamilyMember(Base):
+    __tablename__ = "family_members"
+
+    id = Column(Integer, primary_key=True, index=True)
+    beneficiary_id = Column(String, ForeignKey("beneficiaries.beneficiary_id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    relation = Column(String, default="Member")
+    age = Column(Integer, nullable=True)
+    photo_url = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    household = relationship("Beneficiary", back_populates="members")
+
+class GovtAnnouncement(Base):
+    __tablename__ = "govt_announcements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    message = Column(String, nullable=False)
+    badge_type = Column(String, default="BONUS")  # BONUS, ALERT, INFO
+    target_category = Column(String, default="ALL")  # ALL, AAY, PHH, BPL, APL
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class MachineSettings(Base):
+    __tablename__ = "machine_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    hopper_stock_kg = Column(Float, default=100.0)
+    total_loaded_kg = Column(Float, default=100.0)
+    low_stock_threshold_kg = Column(Float, default=15.0)
+    is_locked = Column(Boolean, default=False)
+    lock_reason = Column(String, nullable=True)
+    hardware_mode = Column(Boolean, default=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class StockRefillLog(Base):
+    __tablename__ = "stock_refills"
+
+    id = Column(Integer, primary_key=True, index=True)
+    added_kg = Column(Float, nullable=False)
+    previous_stock = Column(Float, nullable=False)
+    new_stock = Column(Float, nullable=False)
+    supplier_note = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class BiometricAuditLog(Base):
+    __tablename__ = "biometric_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    beneficiary_id = Column(String, nullable=False, index=True)
+    attempted_name = Column(String, nullable=True)
+    matched = Column(Boolean, default=False)
+    confidence = Column(Float, default=0.0)
+    cos_sim = Column(Float, default=0.0)
+    matched_member_name = Column(String, nullable=True)
+    snapshot_url = Column(String, nullable=True)
+    reason = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class DispenseJob(Base):

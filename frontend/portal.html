@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RationSetu — Beneficiary Account Portal</title>
-    <link rel="stylesheet" href="/static/portal.css?v=20261206_v1">
+    <link rel="stylesheet" href="/static/portal.css?v=20261206_v2">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -61,6 +61,9 @@
         </header>
 
         <main class="portal-container">
+            <!-- Govt Notices & Machine Alert Banners -->
+            <div id="portal-notices-container" class="notices-stack hidden"></div>
+
             <!-- Profile + Taken Status Hero Card -->
             <section class="hero-card">
                 <div class="hero-profile">
@@ -71,10 +74,12 @@
                     <div class="profile-meta">
                         <div class="meta-top">
                             <span class="id-chip" id="p-id">-</span>
+                            <span class="cat-chip" id="p-category">PHH</span>
                             <span class="status-chip" id="p-account-status">-</span>
                         </div>
                         <h1 id="p-name">-</h1>
                         <p class="family-line">Registered Family Members: <strong id="p-members">-</strong></p>
+                        <p class="contact-line" id="p-contact"></p>
                     </div>
                 </div>
 
@@ -88,11 +93,16 @@
             </section>
 
             <!-- Quota Breakdown KPIs -->
-            <section class="kpi-grid">
+            <section class="kpi-grid kpi-grid-5">
                 <div class="kpi-card">
                     <span class="kpi-label">Govt. Monthly Quota</span>
                     <div class="kpi-val" id="k-monthly">0.00 KG</div>
                     <span class="kpi-note">Fixed monthly sanction</span>
+                </div>
+                <div class="kpi-card accent-purple">
+                    <span class="kpi-label">Govt. Bonus / Relief</span>
+                    <div class="kpi-val" id="k-bonus">+0.00 KG</div>
+                    <span class="kpi-note" id="k-bonus-note">No extra grant</span>
                 </div>
                 <div class="kpi-card accent-blue">
                     <span class="kpi-label">Credited Carry-Over</span>
@@ -231,9 +241,22 @@
                     </div>
                 </div>
             </section>
+
+            <!-- Registered Household Family Members -->
+            <section class="members-card">
+                <div class="card-head">
+                    <div>
+                        <h3>Registered Family Members on Ration Card</h3>
+                        <p>Authorized household members linked to this account</p>
+                    </div>
+                    <span class="count-pill" id="members-count-pill">1 Head</span>
+                </div>
+                <div id="portal-members-grid" class="portal-members-grid"></div>
+            </section>
         </main>
     </div>
 
-    <script src="/static/portal.js?v=20261206_v1"></script>
+    <script src="/static/portal.js?v=20261206_v2"></script>
 </body>
 </html>
+

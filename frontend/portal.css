@@ -878,3 +878,144 @@ body {
     .portal-container { padding: 0 14px 36px; }
     .planner-actions { grid-template-columns: 1fr; }
 }
+
+
+
+/* Govt Notices, Category Pill, Bonus KPI, and Family Roster in Citizen Portal */
+.notices-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.notice-banner {
+    padding: 14px 18px;
+    border-radius: 12px;
+    border: 1.5px solid #bfdbfe;
+    background: #eff6ff;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.notice-banner.BONUS {
+    background: #fff7ed;
+    border-color: #fdba74;
+}
+
+.notice-banner.ALERT {
+    background: #fef2f2;
+    border-color: #fca5a5;
+}
+
+.notice-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--navy);
+    color: #fff;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+
+.notice-banner.BONUS .notice-tag { background: var(--saffron); }
+.notice-banner.ALERT .notice-tag { background: var(--error); }
+
+.notice-body strong {
+    display: block;
+    font-size: 14px;
+    color: var(--text);
+    margin-bottom: 2px;
+}
+
+.notice-body p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.cat-chip {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fcd34d;
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 6px;
+}
+
+.contact-line {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 3px;
+}
+
+.kpi-grid-5 {
+    grid-template-columns: repeat(5, 1fr);
+}
+
+.kpi-card.accent-purple { border-top-color: #7c3aed; }
+.kpi-card.accent-purple .kpi-val { color: #7c3aed; }
+
+.members-card {
+    background: var(--surface);
+    border-radius: 18px;
+    padding: 22px 24px;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.portal-members-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.portal-member-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.portal-member-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    font-size: 18px;
+}
+
+.portal-member-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.portal-member-info strong {
+    display: block;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.portal-member-info span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+@media (max-width: 1120px) {
+    .kpi-grid-5 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 580px) {
+    .kpi-grid-5 { grid-template-columns: 1fr; }
+}

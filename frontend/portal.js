@@ -109,11 +109,51 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderPortalDashboard(d) {
+        // Notices & Machine Lock Banners
+        const noticesBox = document.getElementById('portal-notices-container');
+        if (noticesBox) {
+            noticesBox.innerHTML = '';
+            const notices = [];
+            if (d.machine_locked) {
+                notices.push({
+                    badge_type: 'ALERT',
+                    title: 'Ration Machine Temporarily Locked',
+                    message: d.lock_reason || 'Dispensing kiosk is temporarily locked by government administration.'
+                });
+            }
+            (d.announcements || []).forEach(a => notices.push(a));
+            if (notices.length > 0) {
+                notices.forEach(n => {
+                    const div = document.createElement('div');
+                    div.className = `notice-banner ${n.badge_type || 'INFO'}`;
+                    div.innerHTML = `
+                        <span class="notice-tag">${n.badge_type || 'INFO'}</span>
+                        <div class="notice-body">
+                            <strong>${n.title}</strong>
+                            <p>${n.message}</p>
+                        </div>
+                    `;
+                    noticesBox.appendChild(div);
+                });
+                noticesBox.classList.remove('hidden');
+            } else {
+                noticesBox.classList.add('hidden');
+            }
+        }
+
         // Cycle & Profile
         document.getElementById('dash-cycle-pill').textContent = `Billing Cycle: ${d.current_month_label}`;
         document.getElementById('p-id').textContent = d.beneficiary_id;
+        const catEl = document.getElementById('p-category');
+        if (catEl) catEl.textContent = d.card_category || 'PHH';
         document.getElementById('p-name').textContent = d.name;
-        document.getElementById('p-members').textContent = `${d.family_members} Member${d.family_members === 1 ? '' : 's'}`;
+        const totalMemberCount = (d.members && d.members.length > 0) ? Math.max(d.family_members, d.members.length + 1) : d.family_members;
+        document.getElementById('p-members').textContent = `${totalMemberCount} Member${totalMemberCount === 1 ? '' : 's'}`;
+        const contactEl = document.getElementById('p-contact');
+        if (contactEl) {
+            const parts = [d.phone_number ? `📞 ${d.phone_number}` : '', d.address ? `📍 ${d.address}` : ''].filter(Boolean);
+            contactEl.textContent = parts.join('   •   ');
+        }
 
         const acctStatus = document.getElementById('p-account-status');
         acctStatus.textContent = d.status;
@@ -155,6 +195,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // KPI Cards
         document.getElementById('k-monthly').textContent = `${d.monthly_entitlement.toFixed(2)} KG`;
+        const bonusEl = document.getElementById('k-bonus');
+        const bonusNoteEl = document.getElementById('k-bonus-note');
+        if (bonusEl) bonusEl.textContent = `+${Number(d.bonus_quantity || 0).toFixed(2)} KG`;
+        if (bonusNoteEl) {
+            bonusNoteEl.textContent = (Number(d.bonus_quantity || 0) > 0 && d.bonus_reason)
+                ? d.bonus_reason
+                : 'No extra grant this cycle';
+        }
         document.getElementById('k-carryover').textContent = `+${d.carryover_quantity.toFixed(2)} KG`;
         document.getElementById('k-collected').textContent = `${d.collected_quantity.toFixed(2)} KG`;
         document.getElementById('k-collected-note').textContent = d.last_taken_at
@@ -235,6 +283,41 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td style="color: var(--saffron); font-weight: 700;">+${row.carryover_out.toFixed(2)} KG</td>
                 `;
                 ledgerBody.appendChild(tr);
+            });
+        }
+
+        // Render Household Family Members Roster
+        const membersGrid = document.getElementById('portal-members-grid');
+        const membersCountPill = document.getElementById('members-count-pill');
+        if (membersGrid) {
+            membersGrid.innerHTML = '';
+            const allPeople = [{
+                name: d.name,
+                relation: 'Head of Household',
+                age: null,
+                photo_url: d.photo_url
+            }, ...(d.members || [])];
+
+            if (membersCountPill) {
+                membersCountPill.textContent = `${allPeople.length} Registered`;
+            }
+
+            allPeople.forEach(person => {
+                const card = document.createElement('div');
+                card.className = 'portal-member-item';
+                const avatarHtml = person.photo_url
+                    ? `<img src="${person.photo_url}?t=${Date.now()}" alt="${person.name}">`
+                    : '👤';
+                const ageStr = person.age ? ` • Age ${person.age}` : '';
+                const faceStr = person.photo_url ? ' • ✓ Face Auth Ready' : '';
+                card.innerHTML = `
+                    <div class="portal-member-avatar">${avatarHtml}</div>
+                    <div class="portal-member-info">
+                        <strong>${person.name}</strong>
+                        <span>${person.relation}${ageStr}${faceStr}</span>
+                    </div>
+                `;
+                membersGrid.appendChild(card);
             });
         }
     }
@@ -330,3 +413,4 @@ document.addEventListener('DOMContentLoaded', () => {
         submitPreference(null);
     });
 });
+

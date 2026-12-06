@@ -16,6 +16,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let adminToken = null;
     let editModeId = null;
+    let allBeneficiariesCache = [];
+    let modalMembersList = [];
+    let currentMachineState = { is_locked: false, hardware_mode: true };
+
+    function switchAdminView(target) {
+        navItems.forEach(nav => {
+            nav.classList.toggle('active', nav.getAttribute('data-target') === target);
+        });
+        views.forEach(v => v.classList.remove('active'));
+        const el = document.getElementById(`view-${target}`);
+        if (el) el.classList.add('active');
+
+        if(target === 'dashboard') loadDashboard();
+        if(target === 'beneficiaries') loadBeneficiaries();
+        if(target === 'notices') loadNoticesView();
+        if(target === 'stock') loadStockView();
+        if(target === 'transactions') loadTransactions();
+        if(target === 'security') loadSecurityView();
+        if(target === 'reports') loadReports();
+        if(target === 'machine') loadMachineStatus();
+        if(target === 'diagnostics') loadDiagnostics();
+    }
 
     // Login Action
     loginBtn.addEventListener('click', async () => {
@@ -49,21 +71,19 @@ document.addEventListener('DOMContentLoaded', () => {
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
-            navItems.forEach(nav => nav.classList.remove('active'));
-            item.classList.add('active');
-            
             const target = item.getAttribute('data-target');
-            views.forEach(v => v.classList.remove('active'));
-            document.getElementById(`view-${target}`).classList.add('active');
-
-            if(target === 'dashboard') loadDashboard();
-            if(target === 'beneficiaries') loadBeneficiaries();
-            if(target === 'transactions') loadTransactions();
-            if(target === 'reports') loadReports();
-            if(target === 'machine') loadMachineStatus();
-            if(target === 'diagnostics') loadDiagnostics();
+            switchAdminView(target);
         });
     });
+
+    const dashQuickBonusBtn = document.getElementById('dash-quick-bonus-btn');
+    if (dashQuickBonusBtn) dashQuickBonusBtn.addEventListener('click', () => switchAdminView('notices'));
+
+    const openBulkFromBenBtn = document.getElementById('open-bulk-from-ben-btn');
+    if (openBulkFromBenBtn) openBulkFromBenBtn.addEventListener('click', () => switchAdminView('notices'));
+
+    const dashQuickLockBtn = document.getElementById('dash-quick-lock-btn');
+    if (dashQuickLockBtn) dashQuickLockBtn.addEventListener('click', () => toggleRemoteMachineLock());
 
     logoutBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -90,18 +110,61 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     async function loadDashboard() {
         try {
-            const res = await fetch('/api/dashboard/stats');
+            const res = await fetch(`/api/dashboard/stats?t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             
             document.getElementById('stat-beneficiaries').textContent = data.total_beneficiaries;
             document.getElementById('stat-transactions').textContent = data.today_transactions;
             document.getElementById('stat-dispensed').textContent = data.ration_dispensed.toFixed(2) + ' KG';
+
+            const stockEl = document.getElementById('stat-stock');
+            if (stockEl) {
+                stockEl.textContent = (data.hopper_stock_kg ?? 0).toFixed(2) + ' KG';
+                stockEl.style.color = data.is_low_stock ? 'var(--error)' : 'var(--primary)';
+            }
+
+            const alertsEl = document.getElementById('stat-alerts');
+            if (alertsEl) alertsEl.textContent = data.mismatch_alerts ?? 0;
+
             const statusEl = document.getElementById('stat-machine');
             statusEl.textContent = data.machine_status;
-            if (data.machine_status === 'OFFLINE') {
-                statusEl.style.color = 'var(--error)';
-            } else {
-                statusEl.style.color = 'var(--success)';
+            statusEl.style.color = (data.machine_status === 'OFFLINE' || data.machine_status === 'LOCKED')
+                ? 'var(--error)'
+                : 'var(--success)';
+
+            currentMachineState.is_locked = !!data.is_locked;
+            currentMachineState.hardware_mode = !!data.hardware_mode;
+            if (dashQuickLockBtn) {
+                dashQuickLockBtn.textContent = data.is_locked ? '🔓 Unlock Machine' : '🔒 Machine Lock';
+                dashQuickLockBtn.style.background = data.is_locked ? '#15803d' : '#334155';
+            }
+
+            // Analytics Charts
+            const sb = data.status_breakdown || { not_taken: 0, partial: 0, full: 0 };
+            const benTotal = Math.max(1, data.total_beneficiaries || 1);
+            document.getElementById('ana-cnt-full').textContent = sb.full;
+            document.getElementById('ana-cnt-partial').textContent = sb.partial;
+            document.getElementById('ana-cnt-none').textContent = sb.not_taken;
+            document.getElementById('ana-bar-full').style.width = `${(sb.full / benTotal) * 100}%`;
+            document.getElementById('ana-bar-partial').style.width = `${(sb.partial / benTotal) * 100}%`;
+            document.getElementById('ana-bar-none').style.width = `${(sb.not_taken / benTotal) * 100}%`;
+
+            const qa = data.quota_analytics || { total_pool: 0, collected: 0, remaining: 0, bonus: 0, carryover: 0 };
+            const poolMax = Math.max(0.01, qa.total_pool || 0.01);
+            document.getElementById('ana-total-pool').textContent = `Total Pool: ${qa.total_pool.toFixed(2)} KG`;
+            document.getElementById('ana-bonus-pill').textContent = `Bonus Granted: ${qa.bonus.toFixed(2)} KG`;
+            document.getElementById('ana-val-collected').textContent = `${qa.collected.toFixed(2)} KG`;
+            document.getElementById('ana-val-remaining').textContent = `${qa.remaining.toFixed(2)} KG`;
+            document.getElementById('ana-val-carry').textContent = `${qa.carryover.toFixed(2)} KG`;
+            document.getElementById('ana-fill-collected').style.width = `${Math.min(100, (qa.collected / poolMax) * 100)}%`;
+            document.getElementById('ana-fill-remaining').style.width = `${Math.min(100, (qa.remaining / poolMax) * 100)}%`;
+            document.getElementById('ana-fill-carry').style.width = `${Math.min(100, (qa.carryover / poolMax) * 100)}%`;
+
+            const catContainer = document.getElementById('ana-category-pills');
+            if (catContainer && data.category_counts) {
+                catContainer.innerHTML = Object.entries(data.category_counts).map(([cat, count]) =>
+                    `<span class="card-tier-badge tier-${cat}">${cat}: ${count}</span>`
+                ).join('') || '<span style="font-size:12px; color:var(--text-muted);">No beneficiaries</span>';
             }
 
             // Load recent transactions (limiting to 5 for dashboard)
@@ -111,49 +174,125 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch(e) { console.error('Dashboard Error', e); }
     }
 
+    function renderBeneficiariesTable() {
+        const searchVal = (document.getElementById('ben-search-input')?.value || '').trim().toLowerCase();
+        const catFilter = document.getElementById('ben-filter-cat')?.value || 'ALL';
+        const statusFilter = document.getElementById('ben-filter-status')?.value || 'ALL';
+        const quotaFilter = document.getElementById('ben-filter-quota')?.value || 'ALL';
+
+        const filtered = allBeneficiariesCache.filter(b => {
+            const cat = b.card_category || 'PHH';
+            if (catFilter !== 'ALL' && cat !== catFilter) return false;
+            if (statusFilter !== 'ALL' && b.status !== statusFilter) return false;
+            if (quotaFilter === 'NOT_TAKEN' && (b.collected_quantity || 0) > 0) return false;
+            if (quotaFilter === 'PARTIAL' && !((b.collected_quantity || 0) > 0 && b.remaining_quantity > 0)) return false;
+            if (quotaFilter === 'FULL' && b.remaining_quantity > 0) return false;
+            if (quotaFilter === 'NO_FACE' && b.photo_url) return false;
+
+            if (searchVal) {
+                const memberText = (b.members || []).map(m => m.name).join(' ').toLowerCase();
+                const hay = `${b.beneficiary_id} ${b.name} ${b.phone_number || ''} ${b.address || ''} ${memberText}`.toLowerCase();
+                if (!hay.includes(searchVal)) return false;
+            }
+            return true;
+        });
+
+        const tbody = document.getElementById('beneficiaries-list');
+        tbody.innerHTML = '';
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 28px; color: var(--text-muted);">No matching beneficiaries found.</td></tr>`;
+            return;
+        }
+
+        filtered.forEach(b => {
+            const tr = document.createElement('tr');
+            const photoHtml = b.photo_url 
+                ? `<img src="${b.photo_url}?t=${Date.now()}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--success);" title="Enrolled Face">`
+                : `<span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #dc2626; font-weight: 600;">No Face</span>`;
+
+            const cat = b.card_category || 'PHH';
+            const carryOver = Number(b.carryover_quantity || 0);
+            const bonus = Number(b.bonus_quantity || 0);
+            const membersCount = (b.members && b.members.length > 0) ? b.members.length : b.family_members;
+            const memberNames = (b.members || []).map(m => m.name).slice(0, 2).join(', ');
+            const memberSub = memberNames ? `<div style="font-size:11px; color:var(--text-muted);">${memberNames}${b.members.length > 2 ? '…' : ''}</div>` : '';
+
+            const bonusCreditHtml = `
+                <div style="font-size:12px; color:#2563eb; font-weight:600;">Credit: +${carryOver.toFixed(2)} KG</div>
+                ${bonus > 0 ? `<div style="font-size:11.5px; color:#ea580c; font-weight:700;">Bonus: +${bonus.toFixed(2)} KG</div>` : ''}
+            `;
+
+            const limitNote = (b.preferred_monthly_limit !== null && b.preferred_monthly_limit !== undefined)
+                ? `<div style="font-size:11px; color:#ea580c; font-weight:600;">Cap: ${Number(b.preferred_monthly_limit).toFixed(2)} KG</div>`
+                : '';
+
+            const contactSub = (b.phone_number || b.address)
+                ? `<div style="font-size:11.5px; color:var(--text-muted);">${[b.phone_number, b.address].filter(Boolean).join(' • ')}</div>`
+                : '';
+
+            tr.innerHTML = `
+                <td>${photoHtml}</td>
+                <td><strong>${b.beneficiary_id}</strong><div><span class="card-tier-badge tier-${cat}">${cat}</span></div></td>
+                <td><strong>${b.name}</strong>${contactSub}</td>
+                <td><strong>${membersCount}</strong>${memberSub}</td>
+                <td>${b.monthly_entitlement.toFixed(2)} KG</td>
+                <td>${bonusCreditHtml}</td>
+                <td>${b.collected_quantity.toFixed(2)} KG</td>
+                <td><strong>${b.remaining_quantity.toFixed(2)} KG</strong>${limitNote}</td>
+                <td><span style="font-weight:700; color: ${b.status === 'Active' ? 'var(--success)' : 'var(--error)'}">${b.status}</span></td>
+                <td>
+                    <div class="row-actions">
+                        <button type="button" class="tbl-btn edit" data-id="${b.id}">Edit</button>
+                        <button type="button" class="tbl-btn warn toggle-status-btn" data-id="${b.id}">${b.status === 'Active' ? 'Suspend' : 'Activate'}</button>
+                        <button type="button" class="tbl-btn del delete-ben-btn" data-id="${b.id}" data-name="${b.name}">Delete</button>
+                        <a href="/portal?id=${encodeURIComponent(b.beneficiary_id)}" target="_blank" class="tbl-btn portal">Portal ↗</a>
+                    </div>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('.tbl-btn.edit').forEach(el => {
+            el.addEventListener('click', () => {
+                const id = parseInt(el.getAttribute('data-id'));
+                const bData = allBeneficiariesCache.find(x => x.id === id);
+                if (bData) openBeneficiaryModal(bData);
+            });
+        });
+
+        tbody.querySelectorAll('.toggle-status-btn').forEach(el => {
+            el.addEventListener('click', async () => {
+                const id = parseInt(el.getAttribute('data-id'));
+                const res = await fetch(`/api/admin/beneficiaries/${id}/status`, { method: 'PATCH' });
+                if (res.ok) { loadBeneficiaries(); loadDashboard(); }
+            });
+        });
+
+        tbody.querySelectorAll('.delete-ben-btn').forEach(el => {
+            el.addEventListener('click', async () => {
+                const id = parseInt(el.getAttribute('data-id'));
+                const name = el.getAttribute('data-name');
+                if (!confirm(`Delete beneficiary "${name}" and all their records permanently?`)) return;
+                const res = await fetch(`/api/beneficiaries/${id}`, { method: 'DELETE' });
+                if (res.ok) { loadBeneficiaries(); loadDashboard(); }
+            });
+        });
+    }
+
+    ['ben-search-input', 'ben-filter-cat', 'ben-filter-status', 'ben-filter-quota'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (el) {
+            el.addEventListener('input', renderBeneficiariesTable);
+            el.addEventListener('change', renderBeneficiariesTable);
+        }
+    });
+
     async function loadBeneficiaries() {
         try {
-            const res = await fetch('/api/beneficiaries');
-            const data = await res.json();
-            const tbody = document.getElementById('beneficiaries-list');
-            tbody.innerHTML = '';
-            
-            data.forEach(b => {
-                const tr = document.createElement('tr');
-                const photoHtml = b.photo_url 
-                    ? `<img src="${b.photo_url}?t=${Date.now()}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--success);" title="Enrolled Face">`
-                    : `<span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #dc2626; font-weight: 600;">No Face</span>`;
-
-                const carryOver = Number(b.carryover_quantity || 0);
-                const limitNote = (b.preferred_monthly_limit !== null && b.preferred_monthly_limit !== undefined)
-                    ? `<div style="font-size:11px; color:#ea580c; font-weight:600;">Cap: ${Number(b.preferred_monthly_limit).toFixed(2)} KG</div>`
-                    : '';
-
-                tr.innerHTML = `
-                    <td>${photoHtml}</td>
-                    <td>${b.beneficiary_id}</td>
-                    <td>${b.name}</td>
-                    <td>${b.family_members}</td>
-                    <td>${b.monthly_entitlement.toFixed(2)} KG</td>
-                    <td style="color: ${carryOver > 0 ? '#2563eb' : 'var(--text-muted)'}; font-weight: 600;">+${carryOver.toFixed(2)} KG</td>
-                    <td>${b.collected_quantity.toFixed(2)} KG</td>
-                    <td><strong>${b.remaining_quantity.toFixed(2)} KG</strong>${limitNote}</td>
-                    <td><span style="color: ${b.status === 'Active' ? 'var(--success)' : 'var(--error)'}">${b.status}</span></td>
-                    <td>
-                        <a class="edit-link" data-id="${b.id}" data-full='${JSON.stringify(b)}'>Edit</a>
-                        &nbsp;|&nbsp;
-                        <a href="/portal?id=${encodeURIComponent(b.beneficiary_id)}" target="_blank" style="color: #2563eb; text-decoration: none; font-weight: 600;">Portal ↗</a>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-
-            document.querySelectorAll('.edit-link').forEach(el => {
-                el.addEventListener('click', (e) => {
-                    const bData = JSON.parse(e.target.getAttribute('data-full'));
-                    openBeneficiaryModal(bData);
-                });
-            });
+            const res = await fetch(`/api/beneficiaries?t=${Date.now()}`, { cache: 'no-store' });
+            allBeneficiariesCache = await res.json();
+            renderBeneficiariesTable();
         } catch(e) { console.error(e); }
     }
 
@@ -263,20 +402,279 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    async function loadNoticesView() {
+        try {
+            const res = await fetch(`/api/admin/announcements?t=${Date.now()}`, { cache: 'no-store' });
+            const rows = await res.json();
+            const tbody = document.getElementById('admin-notices-list');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No announcements published yet.</td></tr>`;
+                return;
+            }
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><span class="card-tier-badge tier-${r.badge_type === 'BONUS' ? 'AAY' : (r.badge_type === 'ALERT' ? 'BPL' : 'PHH')}">${r.badge_type}</span></td>
+                    <td><strong>${r.title}</strong><div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${r.message}</div></td>
+                    <td>${r.target_category}</td>
+                    <td><span style="font-weight:700; color:${r.is_active ? 'var(--success)' : 'var(--text-muted)'}">${r.is_active ? 'Active' : 'Hidden'}</span></td>
+                    <td>
+                        <div class="row-actions">
+                            <button type="button" class="tbl-btn toggle-ann-btn" data-id="${r.id}">${r.is_active ? 'Hide' : 'Show'}</button>
+                            <button type="button" class="tbl-btn del del-ann-btn" data-id="${r.id}">Delete</button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            tbody.querySelectorAll('.toggle-ann-btn').forEach(b => b.addEventListener('click', async () => {
+                await fetch(`/api/admin/announcements/${b.dataset.id}/toggle`, { method: 'PATCH' });
+                loadNoticesView();
+            }));
+            tbody.querySelectorAll('.del-ann-btn').forEach(b => b.addEventListener('click', async () => {
+                await fetch(`/api/admin/announcements/${b.dataset.id}`, { method: 'DELETE' });
+                loadNoticesView();
+            }));
+        } catch(e) { console.error(e); }
+    }
+
+    const applyBulkBtn = document.getElementById('apply-bulk-btn');
+    if (applyBulkBtn) {
+        applyBulkBtn.addEventListener('click', async () => {
+            const payload = {
+                action: document.getElementById('bulk-action').value,
+                target_category: document.getElementById('bulk-category').value,
+                amount_kg: parseFloat(document.getElementById('bulk-amount').value) || 0,
+                reason: document.getElementById('bulk-reason').value.trim() || 'Government Quota Update',
+                create_announcement: document.getElementById('bulk-announce-check').checked
+            };
+            try {
+                const res = await fetch('/api/admin/bulk-quota', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Failed');
+                alert(data.message);
+                loadNoticesView();
+                loadDashboard();
+            } catch (e) { alert('Error: ' + e.message); }
+        });
+    }
+
+    const publishAnnBtn = document.getElementById('publish-ann-btn');
+    if (publishAnnBtn) {
+        publishAnnBtn.addEventListener('click', async () => {
+            const title = document.getElementById('ann-title').value.trim();
+            const message = document.getElementById('ann-message').value.trim();
+            if (!title || !message) { alert('Title and message are required.'); return; }
+            const res = await fetch('/api/admin/announcements', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title,
+                    message,
+                    badge_type: document.getElementById('ann-type').value,
+                    target_category: document.getElementById('ann-cat').value
+                })
+            });
+            if (res.ok) {
+                document.getElementById('ann-title').value = '';
+                document.getElementById('ann-message').value = '';
+                loadNoticesView();
+            }
+        });
+    }
+
+    async function loadStockView() {
+        try {
+            const res = await fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' });
+            const d = await res.json();
+            document.getElementById('stock-current-kg').textContent = `${d.hopper_stock_kg.toFixed(2)} KG`;
+            document.getElementById('stock-loaded-kg').textContent = `${d.total_loaded_kg.toFixed(2)} KG`;
+            document.getElementById('stock-dispensed-kg').textContent = `${d.total_dispensed_kg.toFixed(2)} KG`;
+            document.getElementById('stock-expected-kg').textContent = `${d.expected_stock_kg.toFixed(2)} KG`;
+            document.getElementById('stock-variance-kg').textContent = `${d.variance_kg >= 0 ? '+' : ''}${d.variance_kg.toFixed(2)} KG`;
+
+            const badge = document.getElementById('stock-health-badge');
+            const gauge = document.getElementById('stock-gauge-fill');
+            const pct = d.total_loaded_kg > 0 ? Math.min(100, (d.hopper_stock_kg / d.total_loaded_kg) * 100) : 0;
+            gauge.style.width = `${pct}%`;
+            if (d.is_low_stock) {
+                badge.textContent = 'LOW STOCK ALERT';
+                badge.style.background = '#fee2e2';
+                badge.style.color = '#dc2626';
+                gauge.className = 'stacked-seg seg-red';
+            } else {
+                badge.textContent = 'Healthy Stock';
+                badge.style.background = '#dcfce7';
+                badge.style.color = '#15803d';
+                gauge.className = 'stacked-seg seg-green';
+            }
+
+            const tbody = document.getElementById('stock-refills-list');
+            tbody.innerHTML = '';
+            if (d.refills.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No refills logged yet. Default initial hopper: 100.00 KG.</td></tr>`;
+            } else {
+                d.refills.forEach(r => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${new Date(r.created_at).toLocaleString()}</td>
+                        <td style="color:var(--success); font-weight:700;">+${r.added_kg.toFixed(2)} KG</td>
+                        <td>${r.previous_stock.toFixed(2)} KG</td>
+                        <td><strong>${r.new_stock.toFixed(2)} KG</strong></td>
+                        <td>${r.supplier_note || '-'}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        } catch(e) { console.error(e); }
+    }
+
+    const submitRefillBtn = document.getElementById('submit-refill-btn');
+    if (submitRefillBtn) {
+        submitRefillBtn.addEventListener('click', async () => {
+            const added_kg = parseFloat(document.getElementById('refill-kg-input').value);
+            const supplier_note = document.getElementById('refill-note-input').value.trim();
+            if (isNaN(added_kg) || added_kg <= 0) { alert('Enter valid KG > 0'); return; }
+            const res = await fetch('/api/admin/stock/refill', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ added_kg, supplier_note })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                loadStockView();
+                loadDashboard();
+            }
+        });
+    }
+
+    async function loadSecurityView() {
+        try {
+            const res = await fetch(`/api/admin/audit-logs?t=${Date.now()}`, { cache: 'no-store' });
+            const d = await res.json();
+            document.getElementById('audit-total').textContent = d.total_checks;
+            document.getElementById('audit-matched').textContent = d.matched_count;
+            document.getElementById('audit-mismatch').textContent = d.mismatch_count;
+
+            const tbody = document.getElementById('audit-logs-list');
+            tbody.innerHTML = '';
+            if (d.logs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No biometric verification scans logged yet.</td></tr>`;
+                return;
+            }
+            d.logs.forEach(l => {
+                const tr = document.createElement('tr');
+                const imgHtml = l.snapshot_url
+                    ? `<a href="${l.snapshot_url}" target="_blank"><img src="${l.snapshot_url}" class="audit-thumb" title="Click to view full capture"></a>`
+                    : `<span style="font-size:11px; color:var(--text-muted);">No Img</span>`;
+                tr.innerHTML = `
+                    <td>${imgHtml}</td>
+                    <td>${new Date(l.created_at).toLocaleString()}</td>
+                    <td><strong>${l.beneficiary_id}</strong><div style="font-size:11.5px; color:var(--text-muted);">${l.attempted_name || ''}</div></td>
+                    <td><span class="card-tier-badge ${l.matched ? 'tier-BPL' : 'tier-AAY'}" style="${!l.matched ? 'background:#fee2e2; color:#dc2626; border-color:#fca5a5;' : ''}">${l.matched ? 'VERIFIED' : 'MISMATCH'}</span></td>
+                    <td>${l.confidence.toFixed(1)}%</td>
+                    <td>${l.reason || '-'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } catch(e) { console.error(e); }
+    }
+
+    const refreshAuditBtn = document.getElementById('refresh-audit-btn');
+    if (refreshAuditBtn) refreshAuditBtn.addEventListener('click', loadSecurityView);
+
+    async function toggleRemoteMachineLock() {
+        const nextLock = !currentMachineState.is_locked;
+        let reason = null;
+        if (nextLock) {
+            reason = prompt('Enter reason for locking the ration kiosk:', 'Routine Stock Refill & Inspection');
+            if (reason === null) return;
+        }
+        const res = await fetch('/api/admin/machine/lock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_locked: nextLock, lock_reason: reason })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            alert(data.message);
+            loadDashboard();
+            loadMachineStatus();
+        }
+    }
+
+    const machLockToggleBtn = document.getElementById('mach-lock-toggle-btn');
+    if (machLockToggleBtn) machLockToggleBtn.addEventListener('click', toggleRemoteMachineLock);
+
+    const machModeToggleBtn = document.getElementById('mach-mode-toggle-btn');
+    if (machModeToggleBtn) {
+        machModeToggleBtn.addEventListener('click', async () => {
+            const nextHardware = !currentMachineState.hardware_mode;
+            const res = await fetch('/api/admin/machine/mode', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hardware_mode: nextHardware })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                loadMachineStatus();
+                loadDashboard();
+            }
+        });
+    }
+
+    const machAbortBtn = document.getElementById('mach-abort-btn');
+    if (machAbortBtn) {
+        machAbortBtn.addEventListener('click', async () => {
+            if (!confirm('Send immediate STOP signal to abort any active dispense?')) return;
+            const res = await fetch('/api/admin/machine/abort', { method: 'POST' });
+            const data = await res.json();
+            alert(data.message);
+            loadMachineStatus();
+        });
+    }
+
     async function loadMachineStatus() {
         try {
-            const res = await fetch('/api/machine/status');
+            const res = await fetch(`/api/machine/status?t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             
+            currentMachineState.is_locked = !!data.is_locked;
+            currentMachineState.hardware_mode = (data.mode === 'HARDWARE');
+
             const modeBadge = document.getElementById('mach-mode-badge');
             if (modeBadge) {
-                modeBadge.textContent = data.mode;
-                if (data.mode === 'HARDWARE') {
-                    modeBadge.style.backgroundColor = 'var(--success)';
-                } else {
-                    modeBadge.style.backgroundColor = 'var(--saffron)';
-                }
+                modeBadge.textContent = data.is_locked ? `${data.mode} (LOCKED)` : data.mode;
+                modeBadge.style.backgroundColor = data.is_locked ? 'var(--error)' : (data.mode === 'HARDWARE' ? 'var(--success)' : 'var(--saffron)');
             }
+
+            const lockNote = document.getElementById('mach-lock-note');
+            if (lockNote) {
+                lockNote.textContent = data.is_locked
+                    ? `🔒 Kiosk LOCKED: ${data.lock_reason || 'Maintenance'}`
+                    : '🟢 Kiosk is unlocked and authorized to dispense.';
+            }
+
+            if (machLockToggleBtn) {
+                machLockToggleBtn.textContent = data.is_locked ? '🔓 Unlock Machine' : '🔒 Lock Machine Remotely';
+                machLockToggleBtn.style.background = data.is_locked ? '#15803d' : '#dc2626';
+            }
+            if (machModeToggleBtn) {
+                machModeToggleBtn.textContent = data.mode === 'HARDWARE'
+                    ? '⚙️ Switch to Simulation Mode'
+                    : '🔌 Switch to ESP32 Hardware Mode';
+            }
+
+            const machStatusEl = document.getElementById('mach-status');
+            if (machStatusEl) machStatusEl.textContent = data.status;
             
             document.getElementById('mach-esp32').textContent = data.components.esp32;
             document.getElementById('mach-arduino').textContent = data.components.arduino;
@@ -497,6 +895,80 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    function renderModalMembers() {
+        const container = document.getElementById('mod-members-list');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (modalMembersList.length === 0) {
+            container.innerHTML = `<div style="font-size:12px; color:#94a3b8; padding:8px 0;">No additional family members added yet. Click "+ Add Family Member" above.</div>`;
+            return;
+        }
+
+        modalMembersList.forEach((m, idx) => {
+            const row = document.createElement('div');
+            row.className = 'member-row-card';
+            const hasPhoto = !!(m.photo_url || m.photo_base64);
+            const fileInputId = `mem-photo-file-${idx}`;
+
+            row.innerHTML = `
+                <input type="text" class="mem-name-inp" placeholder="Member Full Name" value="${m.name || ''}">
+                <select class="mem-rel-inp">
+                    <option value="Spouse" ${m.relation === 'Spouse' ? 'selected' : ''}>Spouse</option>
+                    <option value="Son" ${m.relation === 'Son' ? 'selected' : ''}>Son</option>
+                    <option value="Daughter" ${m.relation === 'Daughter' ? 'selected' : ''}>Daughter</option>
+                    <option value="Parent" ${m.relation === 'Parent' ? 'selected' : ''}>Parent</option>
+                    <option value="Member" ${!m.relation || m.relation === 'Member' ? 'selected' : ''}>Member</option>
+                </select>
+                <input type="number" class="mem-age-inp" placeholder="Age" min="0" max="120" value="${m.age ?? ''}">
+                <label for="${fileInputId}" class="member-photo-label ${hasPhoto ? 'has-photo' : ''}">${hasPhoto ? '✓ Face Ready' : '+ Face Photo'}</label>
+                <input type="file" id="${fileInputId}" accept="image/*" style="display:none;">
+                <button type="button" class="member-rm-btn" title="Remove member">✕</button>
+            `;
+
+            row.querySelector('.mem-name-inp').addEventListener('input', (e) => { modalMembersList[idx].name = e.target.value; });
+            row.querySelector('.mem-rel-inp').addEventListener('change', (e) => { modalMembersList[idx].relation = e.target.value; });
+            row.querySelector('.mem-age-inp').addEventListener('input', (e) => {
+                const v = parseInt(e.target.value);
+                modalMembersList[idx].age = isNaN(v) ? null : v;
+            });
+            row.querySelector(`#${fileInputId}`).addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    modalMembersList[idx].photo_base64 = evt.target.result;
+                    renderModalMembers();
+                };
+                reader.readAsDataURL(file);
+            });
+            row.querySelector('.member-rm-btn').addEventListener('click', () => {
+                modalMembersList.splice(idx, 1);
+                document.getElementById('mod-ben-members').value = Math.max(1, modalMembersList.length + 1);
+                renderModalMembers();
+            });
+            container.appendChild(row);
+        });
+    }
+
+    const modAddMemberBtn = document.getElementById('mod-add-member-btn');
+    if (modAddMemberBtn) {
+        modAddMemberBtn.addEventListener('click', () => {
+            modalMembersList.push({ name: '', relation: 'Spouse', age: null, photo_url: null, photo_base64: null });
+            const memCountEl = document.getElementById('mod-ben-members');
+            if (memCountEl) memCountEl.value = Math.max(parseInt(memCountEl.value) || 1, modalMembersList.length + 1);
+            renderModalMembers();
+        });
+    }
+
+    const modAutoQuotaBtn = document.getElementById('mod-auto-quota-btn');
+    if (modAutoQuotaBtn) {
+        modAutoQuotaBtn.addEventListener('click', () => {
+            const count = Math.max(1, parseInt(document.getElementById('mod-ben-members').value) || 1);
+            document.getElementById('mod-ben-monthly').value = (count * 5.0).toFixed(1);
+        });
+    }
+
     function openBeneficiaryModal(bData = null) {
         window.closeAdminWebcam();
         currentEnrollPhotoBase64 = null;
@@ -504,12 +976,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
         document.getElementById('mod-ben-id').value = bData ? bData.beneficiary_id : '';
         document.getElementById('mod-ben-name').value = bData ? bData.name : '';
+        if (document.getElementById('mod-ben-card')) document.getElementById('mod-ben-card').value = (bData && bData.card_category) ? bData.card_category : 'PHH';
+        if (document.getElementById('mod-ben-phone')) document.getElementById('mod-ben-phone').value = (bData && bData.phone_number) ? bData.phone_number : '';
+        if (document.getElementById('mod-ben-address')) document.getElementById('mod-ben-address').value = (bData && bData.address) ? bData.address : '';
         document.getElementById('mod-ben-members').value = bData ? bData.family_members : '1';
-        document.getElementById('mod-ben-monthly').value = bData ? bData.monthly_entitlement : '10.0';
+        document.getElementById('mod-ben-monthly').value = bData ? bData.monthly_entitlement : '5.0';
+        if (document.getElementById('mod-ben-bonus')) document.getElementById('mod-ben-bonus').value = (bData && bData.bonus_quantity !== undefined) ? bData.bonus_quantity : '0.0';
+        if (document.getElementById('mod-ben-bonus-reason')) document.getElementById('mod-ben-bonus-reason').value = (bData && bData.bonus_reason) ? bData.bonus_reason : '';
         const carryEl = document.getElementById('mod-ben-carryover');
         if (carryEl) carryEl.value = bData && bData.carryover_quantity !== undefined ? bData.carryover_quantity : '0.0';
         document.getElementById('mod-ben-collected').value = bData ? bData.collected_quantity : '0.0';
         document.getElementById('mod-ben-status').value = bData ? bData.status : 'Active';
+
+        modalMembersList = (bData && Array.isArray(bData.members))
+            ? bData.members.map(m => ({ ...m, photo_base64: null }))
+            : [];
+        renderModalMembers();
         
         if (bData && bData.photo_url) {
             if (photoPreview) {
@@ -551,14 +1033,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            const validMembers = modalMembersList
+                .filter(m => m.name && m.name.trim())
+                .map(m => ({
+                    name: m.name.trim(),
+                    relation: m.relation || 'Member',
+                    age: m.age !== '' && m.age !== null ? parseInt(m.age) : null,
+                    photo_url: m.photo_url || null,
+                    photo_base64: m.photo_base64 || null
+                }));
+
             const payload = {
                 beneficiary_id: benId,
                 name: name,
+                card_category: document.getElementById('mod-ben-card')?.value || 'PHH',
+                phone_number: document.getElementById('mod-ben-phone')?.value.trim() || null,
+                address: document.getElementById('mod-ben-address')?.value.trim() || null,
                 family_members: parseInt(document.getElementById('mod-ben-members').value) || 1,
                 monthly_entitlement: parseFloat(document.getElementById('mod-ben-monthly').value) || 0.0,
+                bonus_quantity: parseFloat(document.getElementById('mod-ben-bonus')?.value) || 0.0,
+                bonus_reason: document.getElementById('mod-ben-bonus-reason')?.value.trim() || null,
                 carryover_quantity: parseFloat((document.getElementById('mod-ben-carryover') || {}).value) || 0.0,
                 collected_quantity: parseFloat(document.getElementById('mod-ben-collected').value) || 0.0,
-                status: document.getElementById('mod-ben-status').value
+                status: document.getElementById('mod-ben-status').value,
+                members: validMembers
             };
 
             if (currentEnrollPhotoBase64) {
@@ -578,6 +1076,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     window.closeAdminWebcam();
                     modalOverlay.classList.add('hidden');
                     loadBeneficiaries();
+                    loadDashboard();
                 } else {
                     const err = await res.json();
                     alert('Error: ' + (err.detail || 'Failed to save beneficiary'));

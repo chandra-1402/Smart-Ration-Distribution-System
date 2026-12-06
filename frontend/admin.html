@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v1">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v2">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -40,9 +40,12 @@
             <nav class="sidebar-nav">
                 <a href="#" data-target="dashboard" class="nav-item active">Dashboard</a>
                 <a href="#" data-target="beneficiaries" class="nav-item">Beneficiaries</a>
+                <a href="#" data-target="notices" class="nav-item">Bulk Quota &amp; Notices</a>
+                <a href="#" data-target="stock" class="nav-item">Stock &amp; Inventory</a>
                 <a href="#" data-target="transactions" class="nav-item">Transactions</a>
+                <a href="#" data-target="security" class="nav-item">Security &amp; Audit</a>
                 <a href="#" data-target="reports" class="nav-item">Reports</a>
-                <a href="#" data-target="machine" class="nav-item">Machine Status</a>
+                <a href="#" data-target="machine" class="nav-item">Machine Control</a>
                 <a href="#" data-target="diagnostics" class="nav-item">Diagnostics</a>
                 <a href="/portal" target="_blank" class="nav-item" style="color: #93c5fd;">Citizen Portal ↗</a>
                 <a href="#" id="logout-btn" class="nav-item logout">Logout</a>
@@ -53,7 +56,11 @@
             <!-- Dashboard View -->
             <div id="view-dashboard" class="view active">
                 <div class="header-row">
-                    <h2>Dashboard</h2>
+                    <h2>Government Command Dashboard</h2>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn" style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
+                        <button type="button" id="dash-quick-lock-btn" class="primary-btn small-btn" style="background: #334155;">🔒 Machine Lock</button>
+                    </div>
                 </div>
 
                 <div class="stats-grid">
@@ -70,8 +77,61 @@
                         <div class="stat-value" id="stat-dispensed">- KG</div>
                     </div>
                     <div class="stat-card">
+                        <h3>SILO STOCK LEFT</h3>
+                        <div class="stat-value" id="stat-stock">- KG</div>
+                    </div>
+                    <div class="stat-card">
+                        <h3>BIOMETRIC ALERTS</h3>
+                        <div class="stat-value" id="stat-alerts" style="color: var(--error);">0</div>
+                    </div>
+                    <div class="stat-card">
                         <h3>MACHINE STATUS</h3>
                         <div class="stat-value status-online" id="stat-machine">-</div>
+                    </div>
+                </div>
+
+                <!-- Analytics Row -->
+                <div class="analytics-grid">
+                    <div class="analytics-card">
+                        <div class="analytics-head">
+                            <h3>Collection Status Breakdown</h3>
+                            <span id="ana-total-pool" class="chip-pill">Total Pool: 0 KG</span>
+                        </div>
+                        <div class="stacked-bar-track">
+                            <div id="ana-bar-full" class="stacked-seg seg-green" style="width: 0%"></div>
+                            <div id="ana-bar-partial" class="stacked-seg seg-blue" style="width: 0%"></div>
+                            <div id="ana-bar-none" class="stacked-seg seg-amber" style="width: 0%"></div>
+                        </div>
+                        <div class="analytics-legend">
+                            <span><i class="dot-ind seg-green"></i> Fully Collected: <strong id="ana-cnt-full">0</strong></span>
+                            <span><i class="dot-ind seg-blue"></i> Partially Taken: <strong id="ana-cnt-partial">0</strong></span>
+                            <span><i class="dot-ind seg-amber"></i> Not Taken Yet: <strong id="ana-cnt-none">0</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="analytics-card">
+                        <div class="analytics-head">
+                            <h3>Quota Pool &amp; Card Categories</h3>
+                            <span id="ana-bonus-pill" class="chip-pill bonus">Bonus Granted: 0 KG</span>
+                        </div>
+                        <div class="mini-bars">
+                            <div class="mini-bar-row">
+                                <span>Collected</span>
+                                <div class="mini-track"><div id="ana-fill-collected" class="mini-fill seg-green" style="width: 0%"></div></div>
+                                <strong id="ana-val-collected">0.00 KG</strong>
+                            </div>
+                            <div class="mini-bar-row">
+                                <span>Remaining</span>
+                                <div class="mini-track"><div id="ana-fill-remaining" class="mini-fill seg-blue" style="width: 0%"></div></div>
+                                <strong id="ana-val-remaining">0.00 KG</strong>
+                            </div>
+                            <div class="mini-bar-row">
+                                <span>Carry-Over</span>
+                                <div class="mini-track"><div id="ana-fill-carry" class="mini-fill seg-amber" style="width: 0%"></div></div>
+                                <strong id="ana-val-carry">0.00 KG</strong>
+                            </div>
+                        </div>
+                        <div id="ana-category-pills" class="category-pills-row"></div>
                     </div>
                 </div>
 
@@ -83,7 +143,9 @@
                                 <tr>
                                     <th>Transaction ID</th>
                                     <th>Beneficiary</th>
-                                    <th>Quantity</th>
+                                    <th>Target</th>
+                                    <th>Actual</th>
+                                    <th>Date/Time</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
@@ -98,11 +160,36 @@
             <!-- Beneficiaries View -->
             <div id="view-beneficiaries" class="view">
                 <div class="header-row">
-                    <h2>Beneficiaries</h2>
+                    <h2>Beneficiaries &amp; Households</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button id="open-bulk-from-ben-btn" class="primary-btn small-btn" style="background-color: #2563eb;">📢 Grant Bonus / Update All</button>
                         <button id="rollover-month-btn" class="primary-btn small-btn" style="background-color: var(--saffron);">↻ Next Month Rollover</button>
                         <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
                     </div>
+                </div>
+
+                <!-- Search & Filter Bar -->
+                <div class="filter-toolbar">
+                    <input type="text" id="ben-search-input" class="filter-search" placeholder="Search by Ration ID, Name, Phone, or Family Member...">
+                    <select id="ben-filter-cat" class="filter-select">
+                        <option value="ALL">All Card Types</option>
+                        <option value="AAY">AAY (Antyodaya)</option>
+                        <option value="PHH">PHH (Priority)</option>
+                        <option value="BPL">BPL</option>
+                        <option value="APL">APL</option>
+                    </select>
+                    <select id="ben-filter-status" class="filter-select">
+                        <option value="ALL">All Status</option>
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Suspended / Inactive</option>
+                    </select>
+                    <select id="ben-filter-quota" class="filter-select">
+                        <option value="ALL">All Quota States</option>
+                        <option value="NOT_TAKEN">Not Taken Yet</option>
+                        <option value="PARTIAL">Partially Taken</option>
+                        <option value="FULL">Fully Collected</option>
+                        <option value="NO_FACE">Missing Face Photo</option>
+                    </select>
                 </div>
 
                 <div class="table-container">
@@ -110,11 +197,11 @@
                         <thead>
                             <tr>
                                 <th>Photo</th>
-                                <th>ID</th>
-                                <th>Name</th>
-                                <th>Members</th>
+                                <th>ID &amp; Card</th>
+                                <th>Name &amp; Contact</th>
+                                <th>Family</th>
                                 <th>Base Quota</th>
-                                <th>Carry-Over</th>
+                                <th>Bonus &amp; Credit</th>
                                 <th>Collected</th>
                                 <th>Remaining</th>
                                 <th>Status</th>
@@ -124,6 +211,213 @@
                         <tbody id="beneficiaries-list">
                             <!-- Populated by JS -->
                         </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Bulk Quota & Govt Announcements View -->
+            <div id="view-notices" class="view">
+                <div class="header-row">
+                    <h2>Bulk Quota Revisions &amp; Govt Notices</h2>
+                </div>
+
+                <div class="two-col-grid">
+                    <!-- Bulk Quota Update Panel -->
+                    <div class="panel-card">
+                        <h3>📢 Bulk Quota / Bonus Grant</h3>
+                        <p class="panel-sub">Update monthly quotas or grant special bonus grain across beneficiaries. Automatically updates every Citizen Portal dashboard.</p>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label for="bulk-action">Action Type</label>
+                            <select id="bulk-action">
+                                <option value="add_bonus">Grant Extra Bonus (+KG added to current quota)</option>
+                                <option value="set_base">Revise Monthly Base Quota (=KG for each card)</option>
+                                <option value="per_member_base">Scale Quota by Family Members (KG × Members)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-grid-2" style="margin-bottom: 14px;">
+                            <div class="input-group">
+                                <label for="bulk-category">Target Card Category</label>
+                                <select id="bulk-category">
+                                    <option value="ALL">All Active Beneficiaries</option>
+                                    <option value="AAY">AAY (Antyodaya) Only</option>
+                                    <option value="PHH">PHH (Priority) Only</option>
+                                    <option value="BPL">BPL Only</option>
+                                    <option value="APL">APL Only</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="bulk-amount">Quantity (KG)</label>
+                                <input type="number" id="bulk-amount" step="0.1" min="0" value="2.0">
+                            </div>
+                        </div>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label for="bulk-reason">Scheme / Reason Label</label>
+                            <input type="text" id="bulk-reason" value="Festival Special Relief Bonus" placeholder="e.g. Diwali Bonus / Flood Relief">
+                        </div>
+
+                        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:16px; cursor:pointer;">
+                            <input type="checkbox" id="bulk-announce-check" checked>
+                            Automatically publish banner notice to Citizen Portal (/portal)
+                        </label>
+
+                        <button type="button" id="apply-bulk-btn" class="primary-btn small-btn" style="width: 100%;">Apply Bulk Quota Update</button>
+                    </div>
+
+                    <!-- Custom Govt Announcement Publisher -->
+                    <div class="panel-card">
+                        <h3>📣 Publish Citizen Portal Notice</h3>
+                        <p class="panel-sub">Broadcast announcements, schedule updates, or scheme alerts visible directly to citizens on `/portal`.</p>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label for="ann-title">Notice Title</label>
+                            <input type="text" id="ann-title" placeholder="e.g. Ration Distribution Extended Till 31st">
+                        </div>
+
+                        <div class="form-grid-2" style="margin-bottom: 14px;">
+                            <div class="input-group">
+                                <label for="ann-type">Badge Style</label>
+                                <select id="ann-type">
+                                    <option value="INFO">ℹ️ Info Notice</option>
+                                    <option value="BONUS">🎁 Bonus / Scheme</option>
+                                    <option value="ALERT">⚠️ Urgent Alert</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="ann-cat">Target Audience</label>
+                                <select id="ann-cat">
+                                    <option value="ALL">All Citizens</option>
+                                    <option value="AAY">AAY Only</option>
+                                    <option value="PHH">PHH Only</option>
+                                    <option value="BPL">BPL Only</option>
+                                    <option value="APL">APL Only</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label for="ann-message">Announcement Message</label>
+                            <textarea id="ann-message" rows="3" placeholder="Write the full message for beneficiaries..." style="padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-family:inherit;"></textarea>
+                        </div>
+
+                        <button type="button" id="publish-ann-btn" class="primary-btn small-btn" style="width: 100%; background: var(--green);">Publish Announcement</button>
+                    </div>
+                </div>
+
+                <div class="panel-card" style="margin-top: 24px;">
+                    <h3>Published Government Notices</h3>
+                    <div class="table-container" style="margin-top: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Title &amp; Message</th>
+                                    <th>Audience</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-notices-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stock & Inventory View -->
+            <div id="view-stock" class="view">
+                <div class="header-row">
+                    <h2>Grain Silo Stock &amp; Anti-Leakage Audit</h2>
+                </div>
+
+                <div class="two-col-grid">
+                    <div class="panel-card">
+                        <h3>⚖️ Live Machine Hopper Balance</h3>
+                        <div class="stock-hero">
+                            <div class="stock-big-val" id="stock-current-kg">0.00 KG</div>
+                            <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
+                        </div>
+                        <div class="stacked-bar-track" style="height: 16px; margin: 16px 0;">
+                            <div id="stock-gauge-fill" class="stacked-seg seg-green" style="width: 100%"></div>
+                        </div>
+                        <div class="stock-metrics-grid">
+                            <div><span>Total Loaded</span><strong id="stock-loaded-kg">0.00 KG</strong></div>
+                            <div><span>Machine Dispensed</span><strong id="stock-dispensed-kg">0.00 KG</strong></div>
+                            <div><span>Expected Balance</span><strong id="stock-expected-kg">0.00 KG</strong></div>
+                            <div><span>Variance</span><strong id="stock-variance-kg">0.00 KG</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="panel-card">
+                        <h3>📦 Log FCI / Godown Stock Refill</h3>
+                        <p class="panel-sub">Add physical grain loaded into the dispenser silo. Dispensing automatically deducts from this inventory.</p>
+                        <div class="input-group" style="margin-bottom: 14px;">
+                            <label for="refill-kg-input">Quantity Added (KG)</label>
+                            <input type="number" id="refill-kg-input" step="0.5" min="0.5" value="50.0">
+                        </div>
+                        <div class="input-group" style="margin-bottom: 16px;">
+                            <label for="refill-note-input">Challan / Godown Note</label>
+                            <input type="text" id="refill-note-input" value="FCI Godown Dispatch" placeholder="e.g. Batch #204 - 50 KG Rice">
+                        </div>
+                        <button type="button" id="submit-refill-btn" class="primary-btn small-btn" style="width: 100%;">+ Log Stock Refill</button>
+                    </div>
+                </div>
+
+                <div class="panel-card" style="margin-top: 24px;">
+                    <h3>Stock Refill History</h3>
+                    <div class="table-container" style="margin-top: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Added</th>
+                                    <th>Previous Stock</th>
+                                    <th>New Stock</th>
+                                    <th>Challan / Note</th>
+                                </tr>
+                            </thead>
+                            <tbody id="stock-refills-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Security & Biometric Audit View -->
+            <div id="view-security" class="view">
+                <div class="header-row">
+                    <h2>Biometric Security &amp; Fraud Audit Log</h2>
+                    <button type="button" id="refresh-audit-btn" class="primary-btn small-btn">↻ Refresh Logs</button>
+                </div>
+
+                <div class="stats-grid" style="margin-bottom: 24px;">
+                    <div class="stat-card">
+                        <h3>TOTAL FACE SCANS</h3>
+                        <div class="stat-value" id="audit-total">0</div>
+                    </div>
+                    <div class="stat-card" style="border-top-color: var(--green);">
+                        <h3>GENUINE MATCHES</h3>
+                        <div class="stat-value" id="audit-matched" style="color: var(--green);">0</div>
+                    </div>
+                    <div class="stat-card" style="border-top-color: var(--error);">
+                        <h3>MISMATCH / SPOOF ALERTS</h3>
+                        <div class="stat-value" id="audit-mismatch" style="color: var(--error);">0</div>
+                    </div>
+                </div>
+
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Live Capture</th>
+                                <th>Date &amp; Time</th>
+                                <th>Beneficiary ID</th>
+                                <th>Result</th>
+                                <th>Confidence</th>
+                                <th>Notes / Member Matched</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-logs-list"></tbody>
                     </table>
                 </div>
             </div>
@@ -195,13 +489,22 @@
             <!-- Machine View -->
             <div id="view-machine" class="view">
                 <div class="header-row">
-                    <h2>Machine Status</h2>
+                    <h2>Machine Status &amp; Remote Controls</h2>
                 </div>
 
                 <div class="machine-status-card">
                     <div class="machine-header">
-                        <h3>Hardware Mode</h3>
-                        <span class="mode-badge" id="mach-mode-badge">SIMULATION</span>
+                        <div>
+                            <h3>Hardware Mode &amp; Remote Authority</h3>
+                            <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="mach-lock-note">Machine is currently unlocked and ready to serve citizens.</p>
+                        </div>
+                        <span class="mode-badge" id="mach-mode-badge">HARDWARE</span>
+                    </div>
+
+                    <div class="machine-controls-bar">
+                        <button type="button" id="mach-lock-toggle-btn" class="primary-btn small-btn" style="background: #dc2626;">🔒 Lock Machine Remotely</button>
+                        <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn" style="background: #2563eb;">⚙️ Switch to Simulation Mode</button>
+                        <button type="button" id="mach-abort-btn" class="primary-btn small-btn" style="background: #ea580c;">🛑 Emergency Stop Dispense</button>
                     </div>
 
                     <div class="components-grid">
@@ -405,35 +708,56 @@
                         </div>
 
                         <div class="input-group">
-                            <label for="mod-ben-status">Account Status</label>
-                            <div class="select-wrapper">
-                                <select id="mod-ben-status">
-                                    <option value="Active">🟢 Active (Authorized)</option>
-                                    <option value="Inactive">🔴 Inactive (Suspended)</option>
-                                </select>
-                            </div>
+                            <label for="mod-ben-card">Ration Card Category</label>
+                            <select id="mod-ben-card">
+                                <option value="AAY">AAY (Antyodaya Anna Yojana)</option>
+                                <option value="PHH" selected>PHH (Priority Household)</option>
+                                <option value="BPL">BPL (Below Poverty Line)</option>
+                                <option value="APL">APL (Above Poverty Line)</option>
+                            </select>
                         </div>
 
-                        <div class="input-group full-width">
-                            <label for="mod-ben-name">Full Name (as per Ration Card / NFSA) <span class="req">*</span></label>
+                        <div class="input-group">
+                            <label for="mod-ben-name">Head of Family Name <span class="req">*</span></label>
                             <div class="input-with-icon">
                                 <span class="input-icon">👤</span>
                                 <input type="text" id="mod-ben-name" placeholder="Enter beneficiary full name">
                             </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-status">Account Status</label>
+                            <select id="mod-ben-status">
+                                <option value="Active">🟢 Active (Authorized)</option>
+                                <option value="Inactive">🔴 Inactive (Suspended)</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-phone">Mobile Number</label>
+                            <input type="text" id="mod-ben-phone" placeholder="e.g. 9876543210">
+                        </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-address">Ward / Village / Address</label>
+                            <input type="text" id="mod-ben-address" placeholder="e.g. Ward 4, Ranchi">
                         </div>
                     </div>
                 </div>
 
                 <!-- Section 2: Quota & Entitlement -->
                 <div class="form-section">
-                    <div class="section-header">
-                        <span class="section-icon">⚖️</span>
-                        <h4>Entitlement & Foodgrain Quota</h4>
+                    <div class="section-header justify-between">
+                        <div class="header-left">
+                            <span class="section-icon">⚖️</span>
+                            <h4>Entitlement, Bonus &amp; Foodgrain Quota</h4>
+                        </div>
+                        <button type="button" id="mod-auto-quota-btn" class="mini-action-btn">⚡ Auto: 5 KG × Members</button>
                     </div>
 
-                    <div class="form-grid-2">
+                    <div class="form-grid-3">
                         <div class="input-group">
-                            <label for="mod-ben-members">Family Size</label>
+                            <label for="mod-ben-members">Total Family Size</label>
                             <div class="input-with-suffix">
                                 <input type="number" id="mod-ben-members" min="1" step="1" value="1">
                                 <span class="input-suffix">Persons</span>
@@ -441,9 +765,17 @@
                         </div>
 
                         <div class="input-group">
-                            <label for="mod-ben-monthly">Monthly Quota</label>
+                            <label for="mod-ben-monthly">Base Monthly Quota</label>
                             <div class="input-with-suffix">
-                                <input type="number" id="mod-ben-monthly" min="0" step="0.1" value="10.0">
+                                <input type="number" id="mod-ben-monthly" min="0" step="0.1" value="5.0">
+                                <span class="input-suffix">KG</span>
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-bonus">Govt Extra Bonus</label>
+                            <div class="input-with-suffix">
+                                <input type="number" id="mod-ben-bonus" min="0" step="0.1" value="0.0">
                                 <span class="input-suffix">KG</span>
                             </div>
                         </div>
@@ -463,7 +795,25 @@
                                 <span class="input-suffix">KG</span>
                             </div>
                         </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-bonus-reason">Bonus Reason</label>
+                            <input type="text" id="mod-ben-bonus-reason" placeholder="e.g. Festival Relief">
+                        </div>
                     </div>
+                </div>
+
+                <!-- Section 3: Household Family Members Roster -->
+                <div class="form-section">
+                    <div class="section-header justify-between">
+                        <div class="header-left">
+                            <span class="section-icon">👨‍👩‍👧‍👦</span>
+                            <h4>Registered Family Members</h4>
+                        </div>
+                        <button type="button" id="mod-add-member-btn" class="mini-action-btn">+ Add Family Member</button>
+                    </div>
+                    <p style="font-size: 12px; color: #64748b; margin-bottom: 10px;">Members listed here appear on the Citizen Portal. Uploading a member's face photo lets them collect ration for this family at the kiosk.</p>
+                    <div id="mod-members-list" class="members-editor-list"></div>
                 </div>
 
                 <!-- Section 3: Face Biometric Data -->
@@ -557,7 +907,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v1"></script>
+        <script src="/static/admin.js?v=20261206_v2"></script>
 </body>
 
 </html>

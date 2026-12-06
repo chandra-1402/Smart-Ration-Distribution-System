@@ -299,7 +299,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Populate details & photo
             detPhoto.src = data.photo_url || base64Img;
-            detName.textContent = currentBeneficiary.name;
+            detName.textContent = data.matched_member
+                ? `${currentBeneficiary.name} (Collected by ${data.matched_member})`
+                : currentBeneficiary.name;
             detId.textContent = currentBeneficiary.beneficiary_id;
 
             const maxWithdrawable = Number(currentBeneficiary.withdrawable_now ?? currentBeneficiary.remaining_quantity ?? 0);

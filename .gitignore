@@ -7,5 +7,6 @@ pinggy.pid
 pinggy_new.log
 *.zip
 backend/uploads/faces/*.jpg
+backend/uploads/audit/*.jpg
 !backend/uploads/faces/.gitkeep
 !backend/uploads/faces/*_registered.jpg
