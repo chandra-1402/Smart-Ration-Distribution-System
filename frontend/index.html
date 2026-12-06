@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Ration Distribution System</title>
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v1">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v2">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -122,41 +122,22 @@
                         <span class="val" id="det-members"></span>
                     </div>
                     <div class="detail-item">
-                        <span class="label">Monthly Govt. Quota</span>
+                        <span class="label">Monthly Quota</span>
                         <span class="val"><span id="det-monthly"></span> KG</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="label">Prev. Month Credit</span>
-                        <span class="val" style="color: #2563eb;">+<span id="det-carryover">0.00</span> KG</span>
                     </div>
                     <div class="detail-item">
                         <span class="label">Already Collected</span>
                         <span class="val"><span id="det-collected"></span> KG</span>
                     </div>
                     <div class="detail-item">
-                        <span class="label">Available to Withdraw Now</span>
+                        <span class="label">Remaining Quota</span>
                         <span class="val highlight"><span id="det-remaining"></span> KG</span>
                     </div>
                 </div>
 
-                <!-- Flexible Partial Withdrawal Selection -->
-                <div class="withdraw-box">
-                    <label for="dispense-qty-input">Enter Quantity to Withdraw Now (KG)</label>
-                    <div class="qty-input-row">
-                        <input type="number" id="dispense-qty-input" step="0.05" min="0.01">
-                        <div class="qty-presets">
-                            <button type="button" class="qty-chip" data-pct="0.25">25%</button>
-                            <button type="button" class="qty-chip" data-pct="0.5">50%</button>
-                            <button type="button" class="qty-chip" data-pct="1">Max</button>
-                        </div>
-                    </div>
-                    <p class="withdraw-carry-note" id="withdraw-carry-preview">Remaining quota will be saved in your account and credited to next month.</p>
-                    <div id="withdraw-error" class="error-msg hidden" style="margin-top: 10px;"></div>
-                </div>
-
-                <div class="details-actions">
-                    <button type="button" id="confirm-dispense-btn" class="primary-btn">CONFIRM &amp; START DISPENSING</button>
-                    <button type="button" id="details-cancel-btn" class="text-btn">Cancel</button>
+                <div class="auto-start-msg">
+                    <div class="spinner small-spinner"></div>
+                    <p>Preparing to dispense...</p>
                 </div>
             </div>
         </section>
@@ -217,10 +198,6 @@
                         <span class="label">Actual Dispensed</span>
                         <span class="value status-success" id="comp-actual"></span>
                     </div>
-                    <div class="detail-row">
-                        <span class="label">Remaining / Credited Next Month</span>
-                        <span class="value" id="comp-remaining" style="color: var(--saffron);"></span>
-                    </div>
                 </div>
                 
                 <div class="receipt-box">
@@ -236,6 +213,6 @@
         </section>
     </div>
 
-    <script src="/static/app.js?v=20261206_v1"></script>
+    <script src="/static/app.js?v=20261206_v2"></script>
 </body>
 </html>
