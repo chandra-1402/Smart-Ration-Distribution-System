@@ -8,12 +8,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const refreshBtn = document.getElementById('dash-refresh-btn');
     const logoutBtn = document.getElementById('dash-logout-btn');
 
-    const prefInput = document.getElementById('pref-limit-input');
-    const prefSlider = document.getElementById('pref-limit-slider');
-    const savePrefBtn = document.getElementById('save-pref-btn');
-    const resetPrefBtn = document.getElementById('reset-pref-btn');
-    const prefFeedback = document.getElementById('pref-feedback');
-
     let currentBeneficiaryId = null;
     let currentData = null;
 
@@ -111,8 +105,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderPortalDashboard(d) {
-        // Notices & Machine Lock Banners
+        // 1. Government Facilities, Extra Bonus & Notices
         const noticesBox = document.getElementById('portal-notices-container');
+        const noticesPill = document.getElementById('notices-count-pill');
         if (noticesBox) {
             noticesBox.innerHTML = '';
             const notices = [];
@@ -123,7 +118,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     message: d.lock_reason || 'Dispensing kiosk is temporarily locked by government administration.'
                 });
             }
+            if (Number(d.bonus_quantity || 0) > 0) {
+                notices.push({
+                    badge_type: 'BONUS',
+                    title: `Extra Govt Facility / Bonus Granted: +${Number(d.bonus_quantity).toFixed(2)} KG`,
+                    message: d.bonus_reason ? `Scheme: ${d.bonus_reason}. Included in your available ration balance.` : 'Included in your available ration balance for this month.'
+                });
+            }
             (d.announcements || []).forEach(a => notices.push(a));
+            if (noticesPill) noticesPill.textContent = `${notices.length} Active`;
+
             if (notices.length > 0) {
                 notices.forEach(n => {
                     const div = document.createElement('div');
@@ -137,14 +141,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     noticesBox.appendChild(div);
                 });
-                noticesBox.classList.remove('hidden');
             } else {
-                noticesBox.classList.add('hidden');
+                noticesBox.innerHTML = `<p style="font-size:13.5px; color:var(--muted);">No additional government facility or bonus announcements at the moment.</p>`;
             }
         }
 
-        // Cycle & Profile
-        document.getElementById('dash-cycle-pill').textContent = `Billing Cycle: ${d.current_month_label}`;
+        // 2. Cycle & Beneficiary Details
+        document.getElementById('dash-cycle-pill').textContent = `Month: ${d.current_month_label}`;
         document.getElementById('p-id').textContent = d.beneficiary_id;
         const catEl = document.getElementById('p-category');
         if (catEl) catEl.textContent = d.card_category || 'PHH';
@@ -172,7 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
             placeholderEl.classList.remove('hidden');
         }
 
-        // Ration Taken Status Banner
+        // 3. Ration Taken Status Banner (When + How Much + Remaining)
         const banner = document.getElementById('p-ration-banner');
         const badge = document.getElementById('p-ration-badge');
         const headline = document.getElementById('p-ration-headline');
@@ -182,113 +185,53 @@ document.addEventListener('DOMContentLoaded', () => {
             banner.className = 'ration-status-panel not-taken';
             badge.textContent = 'NOT TAKEN THIS MONTH';
             headline.textContent = 'You have NOT collected your ration yet';
-            subtext.textContent = `Full ${d.remaining_quantity.toFixed(2)} KG balance is untouched and waiting in your account.`;
+            subtext.textContent = `Full ${d.remaining_quantity.toFixed(2)} KG ration is remaining and ready to collect at the machine.`;
         } else if (d.ration_status === 'PARTIALLY_TAKEN') {
             banner.className = 'ration-status-panel partial';
             badge.textContent = 'PARTIALLY TAKEN';
-            headline.textContent = `Collected ${d.collected_quantity.toFixed(2)} KG so far`;
-            subtext.textContent = `Last taken: ${formatDateTime(d.last_taken_at)}. You still have ${d.remaining_quantity.toFixed(2)} KG remaining in your account.`;
+            headline.textContent = `Taken ${d.collected_quantity.toFixed(2)} KG • Remaining ${d.remaining_quantity.toFixed(2)} KG`;
+            subtext.textContent = `Last taken on: ${formatDateTime(d.last_taken_at)}. Remaining ${d.remaining_quantity.toFixed(2)} KG is still available.`;
         } else {
             banner.className = 'ration-status-panel collected';
             badge.textContent = 'FULLY COLLECTED';
-            headline.textContent = 'Monthly ration has been collected';
-            subtext.textContent = `Completed on ${formatDateTime(d.last_taken_at)}. Next cycle will allocate your fresh quota.`;
+            headline.textContent = `Taken ${d.collected_quantity.toFixed(2)} KG (0.00 KG left)`;
+            subtext.textContent = `Collected on: ${formatDateTime(d.last_taken_at)}. Next month will load fresh quota.`;
         }
 
-        // KPI Cards
-        document.getElementById('k-monthly').textContent = `${d.monthly_entitlement.toFixed(2)} KG`;
-        const bonusEl = document.getElementById('k-bonus');
-        const bonusNoteEl = document.getElementById('k-bonus-note');
-        if (bonusEl) bonusEl.textContent = `+${Number(d.bonus_quantity || 0).toFixed(2)} KG`;
-        if (bonusNoteEl) {
-            bonusNoteEl.textContent = (Number(d.bonus_quantity || 0) > 0 && d.bonus_reason)
-                ? d.bonus_reason
-                : 'No extra grant this cycle';
+        // 4. Clean 4-Card Summary
+        const carryVal = Number(d.carryover_quantity || 0);
+        const bonusVal = Number(d.bonus_quantity || 0);
+        document.getElementById('k-monthly').textContent = `${d.total_quota.toFixed(2)} KG`;
+        const monthlyNoteEl = document.getElementById('k-monthly-note');
+        if (monthlyNoteEl) {
+            const extras = [];
+            if (carryVal > 0) extras.push(`+${carryVal.toFixed(2)} carry-over`);
+            if (bonusVal > 0) extras.push(`+${bonusVal.toFixed(2)} bonus`);
+            monthlyNoteEl.textContent = extras.length > 0
+                ? `Base ${d.monthly_entitlement.toFixed(2)} KG (${extras.join(', ')})`
+                : 'Fixed monthly government sanction';
         }
-        document.getElementById('k-carryover').textContent = `+${d.carryover_quantity.toFixed(2)} KG`;
+
         document.getElementById('k-collected').textContent = `${d.collected_quantity.toFixed(2)} KG`;
         document.getElementById('k-collected-note').textContent = d.last_taken_at
-            ? `Last taken: ${formatDateTime(d.last_taken_at)}`
-            : 'No withdrawals this cycle';
+            ? `Taken on: ${formatDateTime(d.last_taken_at)}`
+            : 'Not taken yet this month';
+
         document.getElementById('k-remaining').textContent = `${d.remaining_quantity.toFixed(2)} KG`;
-        document.getElementById('k-remaining-note').textContent = d.reserved_for_next_month > 0
-            ? `${d.withdrawable_now.toFixed(2)} KG active now • ${d.reserved_for_next_month.toFixed(2)} KG saved for next month`
-            : 'Ready to withdraw or reserve for next month';
+        document.getElementById('k-remaining-note').textContent = d.remaining_quantity > 0
+            ? 'Still left to collect at machine'
+            : 'No balance remaining this month';
 
-        // Planner Controls Setup
-        const limitBadge = document.getElementById('p-limit-badge');
-        if (d.preferred_monthly_limit !== null && d.preferred_monthly_limit !== undefined) {
-            limitBadge.textContent = `Custom Limit: ${d.preferred_monthly_limit.toFixed(2)} KG`;
-            limitBadge.className = 'planner-badge custom';
-        } else {
-            limitBadge.textContent = 'Using Full Quota';
-            limitBadge.className = 'planner-badge';
+        const bonusEl = document.getElementById('k-bonus');
+        const bonusNoteEl = document.getElementById('k-bonus-note');
+        if (bonusEl) bonusEl.textContent = `+${bonusVal.toFixed(2)} KG`;
+        if (bonusNoteEl) {
+            bonusNoteEl.textContent = (bonusVal > 0 && d.bonus_reason)
+                ? d.bonus_reason
+                : (bonusVal > 0 ? 'Special govt grant added' : 'No extra grant this month');
         }
 
-        const minAllowed = d.collected_quantity;
-        const maxAllowed = d.total_quota;
-        const stepSize = maxAllowed <= 2 ? 0.05 : 0.1;
-
-        prefInput.min = minAllowed;
-        prefInput.max = maxAllowed;
-        prefInput.step = stepSize;
-        prefSlider.min = minAllowed;
-        prefSlider.max = maxAllowed;
-        prefSlider.step = stepSize;
-
-        const initialPlanned = (d.preferred_monthly_limit !== null && d.preferred_monthly_limit !== undefined)
-            ? d.preferred_monthly_limit
-            : d.total_quota;
-        prefInput.value = initialPlanned.toFixed(2);
-        prefSlider.value = initialPlanned.toFixed(2);
-
-        document.getElementById('pref-range-hint').textContent = `(${minAllowed.toFixed(2)} – ${maxAllowed.toFixed(2)} KG)`;
-        prefFeedback.classList.add('hidden');
-        updatePlannerPreview(initialPlanned);
-
-        // Render Past Transactions
-        const txBody = document.getElementById('portal-txns-body');
-        document.getElementById('txn-count-pill').textContent = `${d.transactions.length} Record${d.transactions.length === 1 ? '' : 's'}`;
-        txBody.innerHTML = '';
-
-        if (d.transactions.length === 0) {
-            txBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 24px;">No past dispensing transactions found for this account.</td></tr>`;
-        } else {
-            d.transactions.forEach(t => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td><strong>${t.transaction_id}</strong></td>
-                    <td>${formatDateTime(t.completed_at || t.created_at)}</td>
-                    <td>${t.target_quantity.toFixed(2)} KG</td>
-                    <td><strong>${t.actual_quantity.toFixed(2)} KG</strong></td>
-                    <td><span class="txn-badge ${t.status === 'Completed' ? '' : 'failed'}">${t.status}</span></td>
-                `;
-                txBody.appendChild(tr);
-            });
-        }
-
-        // Render Monthly Carry-Over Ledger
-        const ledgerBody = document.getElementById('portal-ledger-body');
-        document.getElementById('ledger-count-pill').textContent = `${d.quota_history.length} Cycle${d.quota_history.length === 1 ? '' : 's'}`;
-        ledgerBody.innerHTML = '';
-
-        if (d.quota_history.length === 0) {
-            ledgerBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 24px;">No closed monthly cycles yet. Unused quota from this month will appear here after cycle rollover.</td></tr>`;
-        } else {
-            d.quota_history.forEach(row => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td><strong>${row.month_label}</strong></td>
-                    <td>${row.base_entitlement.toFixed(2)} KG</td>
-                    <td style="color: var(--blue);">+${row.carryover_in.toFixed(2)} KG</td>
-                    <td>${row.collected.toFixed(2)} KG</td>
-                    <td style="color: var(--saffron); font-weight: 700;">+${row.carryover_out.toFixed(2)} KG</td>
-                `;
-                ledgerBody.appendChild(tr);
-            });
-        }
-
-        // Render Household Family Members Roster
+        // 5. Household Family Members Roster
         const membersGrid = document.getElementById('portal-members-grid');
         const membersCountPill = document.getElementById('members-count-pill');
         if (membersGrid) {
@@ -322,97 +265,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 membersGrid.appendChild(card);
             });
         }
-    }
 
-    function updatePlannerPreview(plannedTotal) {
-        if (!currentData) return;
-        const totalQuota = currentData.total_quota;
-        const collected = currentData.collected_quantity;
-        const clamped = Math.max(collected, Math.min(totalQuota, Number(plannedTotal) || 0));
+        // 6. Past Transaction History
+        const txBody = document.getElementById('portal-txns-body');
+        document.getElementById('txn-count-pill').textContent = `${d.transactions.length} Record${d.transactions.length === 1 ? '' : 's'}`;
+        txBody.innerHTML = '';
 
-        const canWithdrawNow = Math.max(0, clamped - collected);
-        const creditNextMonth = Math.max(0, totalQuota - clamped);
-
-        document.getElementById('sum-total').textContent = `${totalQuota.toFixed(2)} KG`;
-        document.getElementById('sum-now').textContent = `${canWithdrawNow.toFixed(2)} KG`;
-        document.getElementById('sum-next').textContent = `${creditNextMonth.toFixed(2)} KG`;
-
-        document.getElementById('leg-taken').textContent = `${collected.toFixed(2)} KG`;
-        document.getElementById('leg-withdrawable').textContent = `${canWithdrawNow.toFixed(2)} KG`;
-        document.getElementById('leg-carryover').textContent = `${creditNextMonth.toFixed(2)} KG`;
-
-        if (totalQuota > 0) {
-            document.getElementById('bar-taken').style.width = `${(collected / totalQuota) * 100}%`;
-            document.getElementById('bar-withdrawable').style.width = `${(canWithdrawNow / totalQuota) * 100}%`;
-            document.getElementById('bar-carryover').style.width = `${(creditNextMonth / totalQuota) * 100}%`;
+        if (d.transactions.length === 0) {
+            txBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 24px;">No past ration transactions found yet.</td></tr>`;
         } else {
-            document.getElementById('bar-taken').style.width = '0%';
-            document.getElementById('bar-withdrawable').style.width = '0%';
-            document.getElementById('bar-carryover').style.width = '0%';
-        }
-    }
-
-    prefInput.addEventListener('input', () => {
-        const val = parseFloat(prefInput.value);
-        if (!isNaN(val)) {
-            prefSlider.value = val;
-            updatePlannerPreview(val);
-        }
-    });
-
-    prefSlider.addEventListener('input', () => {
-        const val = parseFloat(prefSlider.value);
-        prefInput.value = val.toFixed(2);
-        updatePlannerPreview(val);
-    });
-
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (!currentData) return;
-            const pct = parseFloat(btn.getAttribute('data-pct'));
-            const targetVal = Math.max(currentData.collected_quantity, +(currentData.total_quota * pct).toFixed(2));
-            prefInput.value = targetVal.toFixed(2);
-            prefSlider.value = targetVal.toFixed(2);
-            updatePlannerPreview(targetVal);
-        });
-    });
-
-    async function submitPreference(limitValue) {
-        if (!currentBeneficiaryId) return;
-        prefFeedback.classList.add('hidden');
-        try {
-            const res = await fetch(`/api/portal/beneficiary/${encodeURIComponent(currentBeneficiaryId)}/withdrawal-preference`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ preferred_monthly_limit: limitValue })
+            d.transactions.forEach(t => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${t.transaction_id}</strong></td>
+                    <td>${formatDateTime(t.completed_at || t.created_at)}</td>
+                    <td>${t.target_quantity.toFixed(2)} KG</td>
+                    <td><strong>${t.actual_quantity.toFixed(2)} KG</strong></td>
+                    <td><span class="txn-badge ${t.status === 'Completed' ? '' : 'failed'}">${t.status}</span></td>
+                `;
+                txBody.appendChild(tr);
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || 'Failed to update preference.');
-
-            await loadPortalAccount(currentBeneficiaryId);
-            prefFeedback.textContent = data.message;
-            prefFeedback.className = 'pref-feedback success';
-            prefFeedback.classList.remove('hidden');
-        } catch (err) {
-            prefFeedback.textContent = err.message;
-            prefFeedback.className = 'pref-feedback error';
-            prefFeedback.classList.remove('hidden');
         }
     }
-
-    savePrefBtn.addEventListener('click', () => {
-        const val = parseFloat(prefInput.value);
-        if (isNaN(val)) {
-            prefFeedback.textContent = 'Please enter a valid number in KG.';
-            prefFeedback.className = 'pref-feedback error';
-            prefFeedback.classList.remove('hidden');
-            return;
-        }
-        submitPreference(val);
-    });
-
-    resetPrefBtn.addEventListener('click', () => {
-        submitPreference(null);
-    });
 });
 

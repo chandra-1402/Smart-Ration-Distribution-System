@@ -973,12 +973,18 @@ body {
 .kpi-card.accent-purple { border-top-color: var(--yellow); }
 .kpi-card.accent-purple .kpi-val { color: #a16207; }
 
-.members-card {
+.members-card,
+.notices-card {
     background: var(--surface);
     border-radius: 18px;
     padding: 22px 24px;
     border: 1px solid var(--border);
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    border-top: 4px solid var(--green);
+    box-shadow: 0 4px 16px rgba(21, 128, 61, 0.05);
+}
+
+.notices-card {
+    border-top-color: var(--yellow);
 }
 
 .portal-members-grid {
