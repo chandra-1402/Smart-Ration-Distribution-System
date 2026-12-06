@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if(target === 'dashboard') loadDashboard();
         if(target === 'beneficiaries') loadBeneficiaries();
+        if(target === 'dealers') loadStockView();
         if(target === 'notices') loadNoticesView();
         if(target === 'stock') loadStockView();
         if(target === 'transactions') loadTransactions();
@@ -78,6 +79,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const dashQuickBonusBtn = document.getElementById('dash-quick-bonus-btn');
     if (dashQuickBonusBtn) dashQuickBonusBtn.addEventListener('click', () => switchAdminView('notices'));
+
+    const dashQuickDealersBtn = document.getElementById('dash-quick-dealers-btn');
+    if (dashQuickDealersBtn) dashQuickDealersBtn.addEventListener('click', () => switchAdminView('dealers'));
+
+    const openDealersFromStockBtn = document.getElementById('open-dealers-from-stock-btn');
+    if (openDealersFromStockBtn) openDealersFromStockBtn.addEventListener('click', () => switchAdminView('dealers'));
 
     const openBulkFromBenBtn = document.getElementById('open-bulk-from-ben-btn');
     if (openBulkFromBenBtn) openBulkFromBenBtn.addEventListener('click', () => switchAdminView('notices'));
@@ -617,6 +624,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Populate Target Dealer Dropdown & Linked Dealers Ledger Table
             const dealers = d.dealers || [];
+            const dlCountEl = document.getElementById('dl-stat-count');
+            const dlSupEl = document.getElementById('dl-stat-supplied');
+            const dlFillEl = document.getElementById('dl-stat-filled');
+            const dlResEl = document.getElementById('dl-stat-reserve');
+            if (dlCountEl) dlCountEl.textContent = dealers.length;
+            if (dlSupEl) dlSupEl.textContent = `${dealers.reduce((s, x) => s + (x.supplied_kg || 0), 0).toFixed(2)} KG`;
+            if (dlFillEl) dlFillEl.textContent = `${dealers.reduce((s, x) => s + (x.filled_kg || 0), 0).toFixed(2)} KG`;
+            if (dlResEl) dlResEl.textContent = `${dealers.reduce((s, x) => s + (x.reserve_kg || 0), 0).toFixed(2)} KG`;
+
             const issueSel = document.getElementById('issue-dealer-select');
             if (issueSel) {
                 const prevVal = issueSel.value || d.dealer_shop_id;

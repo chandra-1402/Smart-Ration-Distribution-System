@@ -40,14 +40,14 @@
             <nav class="sidebar-nav">
                 <a href="#" data-target="dashboard" class="nav-item active">Dashboard</a>
                 <a href="#" data-target="beneficiaries" class="nav-item">Beneficiaries</a>
+                <a href="#" data-target="dealers" class="nav-item">Dealers</a>
                 <a href="#" data-target="notices" class="nav-item">Bulk Quota &amp; Notices</a>
-                <a href="#" data-target="stock" class="nav-item">Stock &amp; Dealer Audit</a>
+                <a href="#" data-target="stock" class="nav-item">Stock &amp; Hopper Audit</a>
                 <a href="#" data-target="transactions" class="nav-item">Transactions</a>
                 <a href="#" data-target="security" class="nav-item">Security &amp; Audit</a>
                 <a href="#" data-target="reports" class="nav-item">Reports</a>
                 <a href="#" data-target="machine" class="nav-item">Machine Control</a>
                 <a href="#" data-target="diagnostics" class="nav-item">Diagnostics</a>
-                <a href="/dealer" target="_blank" class="nav-item" style="color: #fb923c;">Dealer Portal ↗</a>
                 <a href="/portal" target="_blank" class="nav-item" style="color: #93c5fd;">Citizen Portal ↗</a>
                 <a href="#" id="logout-btn" class="nav-item logout">Logout</a>
             </nav>
@@ -59,6 +59,8 @@
                 <div class="header-row">
                     <h2>Government Command Dashboard</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" id="dash-quick-dealers-btn" class="primary-btn small-btn"
+                            style="background: #1d4ed8;">🏪 Manage Dealers</button>
                         <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn"
                             style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
                     </div>
@@ -346,44 +348,32 @@
                 </div>
             </div>
 
-            <!-- Stock & Dealer Audit View -->
-            <div id="view-stock" class="view">
+            <!-- Manage Dealers View -->
+            <div id="view-dealers" class="view">
                 <div class="header-row">
                     <div>
-                        <h2>Supply Chain Reconciliation, Dealers &amp; Verification</h2>
-                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="stock-dealer-custodian">Active Machine Custodian: Vikram Singh (FPS-JH-01)</p>
+                        <h2>Manage Dealers &amp; Government Supply</h2>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Add, edit, or delete FPS dealers, supply Government grain, and track hopper fill vs. reserve balances.</p>
                     </div>
-                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                        <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn" style="background: #1d4ed8;">+ Add Dealer</button>
-                        <a href="/dealer" target="_blank" class="primary-btn small-btn" style="background: #ea580c; text-decoration: none;">Open Dealer Portal ↗</a>
-                    </div>
+                    <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn" style="background: #1d4ed8;">+ Add Dealer</button>
                 </div>
 
-                <!-- 3-Way Supply Chain Match Banner -->
-                <div class="panel-card" style="margin-bottom: 24px;">
-                    <div class="analytics-head">
-                        <h3>🔍 Government Supply vs. Dealer Fill vs. Machine Output</h3>
-                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                            <span id="stock-hopper-pill" class="chip-pill" style="background:#f1f5f9; color:#334155;">🔒 Hopper Locked</span>
-                            <span id="stock-reconcile-badge" class="chip-pill" style="background: #dcfce7; color: #15803d;">Checking...</span>
-                        </div>
+                <div class="stats-grid" style="margin-bottom: 24px;">
+                    <div class="stat-card">
+                        <h3>REGISTERED DEALERS</h3>
+                        <div class="stat-value" id="dl-stat-count">0</div>
                     </div>
-                    <div class="stock-hero" style="margin-bottom: 14px;">
-                        <div>
-                            <span style="font-size:12px; color:var(--text-muted); font-weight:700;">LIVE MACHINE CONTAINER</span>
-                            <div class="stock-big-val" id="stock-current-kg">0.00 / 50.00 KG</div>
-                        </div>
-                        <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
+                    <div class="stat-card" style="border-top-color: #2563eb;">
+                        <h3>GOVT SUPPLIED TOTAL</h3>
+                        <div class="stat-value" id="dl-stat-supplied" style="color: #2563eb;">0.00 KG</div>
                     </div>
-                    <div class="stacked-bar-track" style="height: 16px; margin-bottom: 16px;">
-                        <div id="stock-gauge-fill" class="stacked-seg seg-green" style="width: 100%"></div>
+                    <div class="stat-card" style="border-top-color: #ea580c;">
+                        <h3>FILLED IN HOPPER</h3>
+                        <div class="stat-value" id="dl-stat-filled" style="color: #ea580c;">0.00 KG</div>
                     </div>
-                    <div class="stock-metrics-grid" style="grid-template-columns: repeat(5, 1fr);">
-                        <div><span>Govt Supplied Total</span><strong id="stock-govt-issued-kg">0.00 KG</strong></div>
-                        <div><span>Dealer Reserves Left</span><strong id="stock-reserve-kg" style="color:#2563eb;">0.00 KG</strong></div>
-                        <div><span>In Machine Hopper</span><strong id="stock-in-machine-kg">0.00 KG</strong></div>
-                        <div><span>Machine Output</span><strong id="stock-dispensed-kg" style="color:#15803d;">0.00 KG</strong></div>
-                        <div><span>Leakage / Variance</span><strong id="stock-variance-kg">0.00 KG</strong></div>
+                    <div class="stat-card" style="border-top-color: var(--green);">
+                        <h3>DEALER RESERVE LEFT</h3>
+                        <div class="stat-value" id="dl-stat-reserve" style="color: var(--green);">0.00 KG</div>
                     </div>
                 </div>
 
@@ -392,7 +382,7 @@
                     <div class="analytics-head" style="margin-bottom: 10px;">
                         <div>
                             <h3>🏪 Registered Dealers &amp; Linked Grain Ledger</h3>
-                            <p style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Each dealer's Govt Supply, Hopper Pour-In total, and remaining Reserve are linked with the Dealer Portal &amp; Machine Hopper.</p>
+                            <p style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Live link between Govt Supply, Dealer Hopper Refills, and Shop Reserve Left.</p>
                         </div>
                     </div>
                     <div class="table-container">
@@ -439,49 +429,89 @@
                         <button type="button" id="submit-issue-btn" class="primary-btn small-btn" style="width: 100%;">🚚 Supply Stock to Selected Dealer</button>
                     </div>
 
-                    <!-- Machine Capacity & Alert Config -->
+                    <!-- Government Supply Dispatch History (Govt -> Dealer) -->
                     <div class="panel-card">
-                        <h3>⚙️ Container Capacity &amp; Dealer Alert Settings</h3>
-                        <p class="panel-sub">Set physical machine hopper capacity and low-stock threshold that alerts the responsible Dealer.</p>
-                        <div class="form-grid-2" style="margin-bottom: 14px;">
-                            <div class="input-group">
-                                <label for="cfg-cap-input">Machine Capacity (KG)</label>
-                                <input type="number" id="cfg-cap-input" step="1" min="1" value="50">
-                            </div>
-                            <div class="input-group">
-                                <label for="cfg-thresh-input">Low-Stock Alert Threshold (KG)</label>
-                                <input type="number" id="cfg-thresh-input" step="0.5" min="0" value="10">
-                            </div>
-                            <div class="input-group">
-                                <label for="cfg-dealer-name">Active Custodian Name</label>
-                                <input type="text" id="cfg-dealer-name" value="Vikram Singh" readonly style="background:#f8fafc; color:#64748b;">
-                            </div>
-                            <div class="input-group">
-                                <label for="cfg-shop-id">Active Shop ID</label>
-                                <input type="text" id="cfg-shop-id" value="FPS-JH-01" readonly style="background:#f8fafc; color:#64748b;">
-                            </div>
+                        <h3>🏛️ Government Supply History (Govt → Dealer)</h3>
+                        <p class="panel-sub">All grain dispatches allocated by Government Admin linked to Dealer Shop IDs.</p>
+                        <div class="table-container" style="margin-top: 12px; max-height: 300px; overflow-y: auto;">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date &amp; Time</th>
+                                        <th>Challan No.</th>
+                                        <th>Dealer Supplied To</th>
+                                        <th>Supplied KG</th>
+                                        <th>Allocation Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="govt-issues-list"></tbody>
+                            </table>
                         </div>
-                        <button type="button" id="save-stock-cfg-btn" class="primary-btn small-btn" style="width: 100%; background: #334155;">Save Hopper Capacity Settings</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stock & Hopper Audit View -->
+            <div id="view-stock" class="view">
+                <div class="header-row">
+                    <div>
+                        <h2>Supply Chain Reconciliation &amp; Hopper Audit</h2>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="stock-dealer-custodian">Active Machine Custodian: Vikram Singh (FPS-JH-01)</p>
+                    </div>
+                    <button type="button" id="open-dealers-from-stock-btn" class="primary-btn small-btn" style="background: #1d4ed8;">🏪 Manage Dealers</button>
+                </div>
+
+                <!-- 3-Way Supply Chain Match Banner -->
+                <div class="panel-card" style="margin-bottom: 24px;">
+                    <div class="analytics-head">
+                        <h3>🔍 Government Supply vs. Dealer Fill vs. Machine Output</h3>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <span id="stock-hopper-pill" class="chip-pill" style="background:#f1f5f9; color:#334155;">🔒 Hopper Locked</span>
+                            <span id="stock-reconcile-badge" class="chip-pill" style="background: #dcfce7; color: #15803d;">Checking...</span>
+                        </div>
+                    </div>
+                    <div class="stock-hero" style="margin-bottom: 14px;">
+                        <div>
+                            <span style="font-size:12px; color:var(--text-muted); font-weight:700;">LIVE MACHINE CONTAINER</span>
+                            <div class="stock-big-val" id="stock-current-kg">0.00 / 50.00 KG</div>
+                        </div>
+                        <span id="stock-health-badge" class="status-pill status-ready">Normal Stock</span>
+                    </div>
+                    <div class="stacked-bar-track" style="height: 16px; margin-bottom: 16px;">
+                        <div id="stock-gauge-fill" class="stacked-seg seg-green" style="width: 100%"></div>
+                    </div>
+                    <div class="stock-metrics-grid" style="grid-template-columns: repeat(5, 1fr);">
+                        <div><span>Govt Supplied Total</span><strong id="stock-govt-issued-kg">0.00 KG</strong></div>
+                        <div><span>Dealer Reserves Left</span><strong id="stock-reserve-kg" style="color:#2563eb;">0.00 KG</strong></div>
+                        <div><span>In Machine Hopper</span><strong id="stock-in-machine-kg">0.00 KG</strong></div>
+                        <div><span>Machine Output</span><strong id="stock-dispensed-kg" style="color:#15803d;">0.00 KG</strong></div>
+                        <div><span>Leakage / Variance</span><strong id="stock-variance-kg">0.00 KG</strong></div>
                     </div>
                 </div>
 
-                <!-- Government Supply Dispatch History (Govt -> Dealer) -->
-                <div class="panel-card" style="margin-top: 24px;">
-                    <h3>🏛️ Government Supply History (Govt → Dealer Dispatch Log)</h3>
-                    <div class="table-container" style="margin-top: 12px;">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Date &amp; Time</th>
-                                    <th>Challan No.</th>
-                                    <th>Dealer Supplied To</th>
-                                    <th>Supplied KG</th>
-                                    <th>Allocation Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody id="govt-issues-list"></tbody>
-                        </table>
+                <!-- Machine Capacity & Alert Config -->
+                <div class="panel-card">
+                    <h3>⚙️ Container Capacity &amp; Dealer Alert Settings</h3>
+                    <p class="panel-sub">Set physical machine hopper capacity and low-stock threshold that alerts the responsible Dealer.</p>
+                    <div class="form-grid-2" style="margin-bottom: 14px;">
+                        <div class="input-group">
+                            <label for="cfg-cap-input">Machine Capacity (KG)</label>
+                            <input type="number" id="cfg-cap-input" step="1" min="1" value="50">
+                        </div>
+                        <div class="input-group">
+                            <label for="cfg-thresh-input">Low-Stock Alert Threshold (KG)</label>
+                            <input type="number" id="cfg-thresh-input" step="0.5" min="0" value="10">
+                        </div>
+                        <div class="input-group">
+                            <label for="cfg-dealer-name">Active Custodian Name</label>
+                            <input type="text" id="cfg-dealer-name" value="Vikram Singh" readonly style="background:#f8fafc; color:#64748b;">
+                        </div>
+                        <div class="input-group">
+                            <label for="cfg-shop-id">Active Shop ID</label>
+                            <input type="text" id="cfg-shop-id" value="FPS-JH-01" readonly style="background:#f8fafc; color:#64748b;">
+                        </div>
                     </div>
+                    <button type="button" id="save-stock-cfg-btn" class="primary-btn small-btn" style="background: #334155;">Save Hopper Capacity Settings</button>
                 </div>
 
                 <!-- Dealer Container Refill Verification Table -->
@@ -1125,7 +1155,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v6"></script>
+        <script src="/static/admin.js?v=20261206_v7"></script>
 </body>
 
 </html>
