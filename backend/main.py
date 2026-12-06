@@ -9,12 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import text, func
+from sqlalchemy import text, func, inspect
 import asyncio
 from datetime import datetime
 
 import models
-from database import get_db, engine, Base
+from database import get_db, engine, Base, UPLOADS_DIR, FACES_DIR, AUDIT_DIR, IS_POSTGRES
 
 app = FastAPI(title="Smart Ration Distribution API")
 
@@ -58,11 +58,15 @@ last_hardware_sync_time = None
 hardware_diagnostics: dict = {}
 
 def ensure_schema_migrations():
-    """Safely create new tables and add new columns to SQLite without disturbing existing records."""
+    """Safely create new tables and add new columns to SQLite or PostgreSQL without disturbing existing records."""
     Base.metadata.create_all(bind=engine)
     default_month = datetime.now().strftime("%Y-%m")
+    bool_false = "FALSE" if IS_POSTGRES else "0"
+    dt_type = "TIMESTAMP" if IS_POSTGRES else "DATETIME"
+    inspector = inspect(engine)
+
     with engine.connect() as conn:
-        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(beneficiaries)")).fetchall()]
+        cols = [c["name"] for c in inspector.get_columns("beneficiaries")]
         migrations = [
             ("carryover_quantity", "FLOAT DEFAULT 0.0"),
             ("preferred_monthly_limit", "FLOAT"),
@@ -72,6 +76,7 @@ def ensure_schema_migrations():
             ("card_category", "VARCHAR DEFAULT 'PHH'"),
             ("phone_number", "VARCHAR"),
             ("address", "VARCHAR"),
+            ("photo_data", "TEXT"),
         ]
         for col_name, col_def in migrations:
             if col_name not in cols:
@@ -81,7 +86,11 @@ def ensure_schema_migrations():
         conn.execute(text("UPDATE beneficiaries SET card_category = 'PHH' WHERE card_category IS NULL"))
         conn.execute(text(f"UPDATE beneficiaries SET current_month_label = '{default_month}' WHERE current_month_label IS NULL"))
 
-        ms_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(machine_settings)")).fetchall()]
+        fm_cols = [c["name"] for c in inspector.get_columns("family_members")]
+        if "photo_data" not in fm_cols:
+            conn.execute(text("ALTER TABLE family_members ADD COLUMN photo_data TEXT"))
+
+        ms_cols = [c["name"] for c in inspector.get_columns("machine_settings")]
         ms_first_upgrade = ("govt_issued_total_kg" not in ms_cols)
         ms_migrations = [
             ("machine_capacity_kg", "FLOAT DEFAULT 50.0"),
@@ -90,7 +99,7 @@ def ensure_schema_migrations():
             ("total_dispensed_stock_kg", "FLOAT DEFAULT 0.0"),
             ("dealer_name", "VARCHAR DEFAULT 'Vikram Singh'"),
             ("dealer_shop_id", "VARCHAR DEFAULT 'FPS-JH-01'"),
-            ("hopper_unlocked", "BOOLEAN DEFAULT 0"),
+            ("hopper_unlocked", f"BOOLEAN DEFAULT {bool_false}"),
         ]
         for col_name, col_def in ms_migrations:
             if col_name not in ms_cols:
@@ -102,26 +111,26 @@ def ensure_schema_migrations():
         if ms_first_upgrade:
             conn.execute(text("UPDATE machine_settings SET machine_capacity_kg = 50.0, hopper_stock_kg = 50.0, dealer_reserve_kg = 50.0, govt_issued_total_kg = 100.0, total_dispensed_stock_kg = 0.0, low_stock_threshold_kg = 10.0"))
 
-        sr_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(stock_refills)")).fetchall()]
+        sr_cols = [c["name"] for c in inspector.get_columns("stock_refills")]
         sr_migrations = [
             ("dealer_name", "VARCHAR DEFAULT 'Vikram Singh'"),
             ("dealer_shop_id", "VARCHAR DEFAULT 'FPS-JH-01'"),
             ("verification_status", "VARCHAR DEFAULT 'PENDING'"),
             ("admin_notes", "VARCHAR"),
-            ("verified_at", "DATETIME"),
+            ("verified_at", dt_type),
         ]
         for col_name, col_def in sr_migrations:
             if col_name not in sr_cols:
                 conn.execute(text(f"ALTER TABLE stock_refills ADD COLUMN {col_name} {col_def}"))
         conn.execute(text("UPDATE stock_refills SET verification_status = 'PENDING' WHERE verification_status IS NULL"))
 
-        gsi_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(govt_stock_issues)")).fetchall()]
+        gsi_cols = [c["name"] for c in inspector.get_columns("govt_stock_issues")]
         if "dealer_name" not in gsi_cols:
             conn.execute(text("ALTER TABLE govt_stock_issues ADD COLUMN dealer_name VARCHAR DEFAULT 'Vikram Singh'"))
 
-        bal_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(biometric_audit_logs)")).fetchall()]
+        bal_cols = [c["name"] for c in inspector.get_columns("biometric_audit_logs")]
         if "snapshot_data" not in bal_cols:
-            conn.execute(text("ALTER TABLE biometric_audit_logs ADD COLUMN snapshot_data VARCHAR"))
+            conn.execute(text("ALTER TABLE biometric_audit_logs ADD COLUMN snapshot_data TEXT"))
         conn.commit()
 
 def get_machine_settings(db: Session) -> models.MachineSettings:
@@ -224,31 +233,154 @@ def ensure_default_dealer_account(db: Session):
             ))
         db.commit()
 
-# Auto-sync schema & beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
+def _encode_img_data_url(img, max_width: int = 480, quality: int = 85) -> Optional[str]:
+    """Encode an OpenCV image to a compact JPEG data URL for persistent DB storage."""
+    if img is None:
+        return None
+    try:
+        h, w = img.shape[:2]
+        if w > max_width:
+            scale = float(max_width) / w
+            resized = cv2.resize(img, (max_width, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+        else:
+            resized = img
+        ok, buf = cv2.imencode(".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+        if ok:
+            return "data:image/jpeg;base64," + base64.b64encode(buf).decode("ascii")
+    except Exception as e:
+        print(f"Error encoding face data URL: {e}")
+    return None
+
+def _data_url_to_img(data_url: str):
+    """Decode a base64 or data URL image into an OpenCV image."""
+    if not data_url:
+        return None
+    try:
+        payload = data_url.split(",", 1)[1] if "," in data_url else data_url
+        raw_bytes = base64.b64decode(payload)
+        np_arr = np.frombuffer(raw_bytes, np.uint8)
+        return cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+    except Exception as e:
+        print(f"Error decoding face image: {e}")
+        return None
+
+def _restore_face_to_disk(photo_data: Optional[str], target_filename: str) -> Optional[str]:
+    """Ensure a DB-stored face image exists on local disk for serving/OpenCV checks."""
+    os.makedirs(FACES_DIR, exist_ok=True)
+    disk_path = os.path.join(FACES_DIR, target_filename)
+    if os.path.exists(disk_path):
+        return disk_path
+    img = _data_url_to_img(photo_data) if photo_data else None
+    if img is not None:
+        cv2.imwrite(disk_path, img)
+        return disk_path
+    return None
+
+def _resolve_photo_display(photo_url: Optional[str], photo_data: Optional[str]) -> Optional[str]:
+    """Return local /uploads path if present on disk, otherwise DB-backed data URL fallback."""
+    if photo_url and photo_url.startswith("/uploads/"):
+        rel = photo_url.replace("/uploads/", "", 1)
+        if os.path.exists(os.path.join(UPLOADS_DIR, rel)):
+            return photo_url
+    return photo_data or photo_url
+
+def ensure_initial_seed_data(db: Session):
+    """Ensure default Admin and initial beneficiaries exist on fresh PostgreSQL/SQLite setups."""
+    import bcrypt as _bcrypt
+    admin = db.query(models.Admin).filter(models.Admin.email == "admin@smartration.gov").first()
+    if not admin:
+        pw_hash = _bcrypt.hashpw("admin123".encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+        db.add(models.Admin(email="admin@smartration.gov", password_hash=pw_hash, role="admin"))
+        db.commit()
+
+    # Copy any repo-committed seed face images into UPLOADS_DIR if DATA_DIR points elsewhere
+    bundled_faces_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
+    if os.path.abspath(bundled_faces_dir) != os.path.abspath(FACES_DIR) and os.path.isdir(bundled_faces_dir):
+        for fname in os.listdir(bundled_faces_dir):
+            if fname.endswith("_registered.jpg"):
+                src = os.path.join(bundled_faces_dir, fname)
+                dst = os.path.join(FACES_DIR, fname)
+                if not os.path.exists(dst):
+                    with open(src, "rb") as rf, open(dst, "wb") as wf:
+                        wf.write(rf.read())
+
+    if db.query(models.Beneficiary).count() == 0:
+        defaults = [
+            {"beneficiary_id": "JH1001", "name": "Chandan", "family_members": 1, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1001_registered.jpg"},
+            {"beneficiary_id": "JH1002", "name": "Akshat", "family_members": 2, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1002_registered.jpg"},
+            {"beneficiary_id": "JH1003", "name": "Arif", "family_members": 1, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1003_registered.jpg"},
+            {"beneficiary_id": "JH1004", "name": "Anjali", "family_members": 3, "monthly_entitlement": 0.5, "photo_url": "/uploads/faces/JH1004_registered.jpg"},
+        ]
+        if os.path.exists(os.path.join(FACES_DIR, "Jh1005_registered.jpg")):
+            defaults.append({"beneficiary_id": "Jh1005", "name": "Bhalu", "family_members": 1, "monthly_entitlement": 5.0, "photo_url": "/uploads/faces/Jh1005_registered.jpg"})
+
+        for item in defaults:
+            disk_file = os.path.join(FACES_DIR, f"{item['beneficiary_id']}_registered.jpg")
+            img = cv2.imread(disk_file) if os.path.exists(disk_file) else None
+            db.add(models.Beneficiary(
+                beneficiary_id=item["beneficiary_id"],
+                name=item["name"],
+                family_members=item["family_members"],
+                monthly_entitlement=item["monthly_entitlement"],
+                collected_quantity=0.0,
+                status="Active",
+                photo_url=item["photo_url"],
+                photo_data=_encode_img_data_url(img) if img is not None else None
+            ))
+        db.commit()
+
+# Auto-sync schema, initial seed data, & DB-backed beneficiary photos on startup
 @app.on_event("startup")
 def sync_beneficiary_photos_on_startup():
     global HARDWARE_MODE
     try:
         ensure_schema_migrations()
         db = next(get_db())
+        ensure_initial_seed_data(db)
         ensure_default_dealer_account(db)
         settings = get_machine_settings(db)
         HARDWARE_MODE = bool(settings.hardware_mode)
 
-        faces_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
-        os.makedirs(faces_dir, exist_ok=True)
-        os.makedirs(os.path.join(os.path.dirname(__file__), "uploads", "audit"), exist_ok=True)
-        
+        os.makedirs(FACES_DIR, exist_ok=True)
+        os.makedirs(AUDIT_DIR, exist_ok=True)
+
         beneficiaries = db.query(models.Beneficiary).all()
         updated = False
         for ben in beneficiaries:
             expected_filename = f"{ben.beneficiary_id}_registered.jpg"
-            disk_path = os.path.join(faces_dir, expected_filename)
+            disk_path = os.path.join(FACES_DIR, expected_filename)
             if os.path.exists(disk_path):
                 expected_url = f"/uploads/faces/{expected_filename}"
                 if ben.photo_url != expected_url:
                     ben.photo_url = expected_url
                     updated = True
+                if not ben.photo_data:
+                    img = cv2.imread(disk_path)
+                    encoded = _encode_img_data_url(img)
+                    if encoded:
+                        ben.photo_data = encoded
+                        updated = True
+            elif ben.photo_data:
+                if _restore_face_to_disk(ben.photo_data, expected_filename):
+                    expected_url = f"/uploads/faces/{expected_filename}"
+                    if ben.photo_url != expected_url:
+                        ben.photo_url = expected_url
+                        updated = True
+
+            for idx, m in enumerate(ben.members or []):
+                m_fname = f"{ben.beneficiary_id}_member_{idx + 1}.jpg"
+                m_disk = os.path.join(FACES_DIR, m_fname)
+                if m.photo_url and m.photo_url.startswith("/uploads/faces/"):
+                    m_fname = os.path.basename(m.photo_url)
+                    m_disk = os.path.join(FACES_DIR, m_fname)
+                if os.path.exists(m_disk) and not m.photo_data:
+                    encoded = _encode_img_data_url(cv2.imread(m_disk))
+                    if encoded:
+                        m.photo_data = encoded
+                        updated = True
+                elif not os.path.exists(m_disk) and m.photo_data:
+                    _restore_face_to_disk(m.photo_data, m_fname)
+
         if updated:
             db.commit()
             print("Successfully auto-synced registered face photos on startup.")
@@ -272,7 +404,7 @@ def serialize_beneficiary(b: models.Beneficiary) -> dict:
         "name": m.name,
         "relation": m.relation,
         "age": m.age,
-        "photo_url": m.photo_url
+        "photo_url": _resolve_photo_display(m.photo_url, getattr(m, "photo_data", None))
     } for m in (b.members or [])]
 
     return {
@@ -296,7 +428,7 @@ def serialize_beneficiary(b: models.Beneficiary) -> dict:
         "phone_number": b.phone_number or "",
         "address": b.address or "",
         "status": b.status,
-        "photo_url": b.photo_url
+        "photo_url": _resolve_photo_display(b.photo_url, getattr(b, "photo_data", None))
     }
 
 class ConnectionManager:
@@ -529,50 +661,36 @@ def verify_faces_deep(live_img_cv2, reg_img_cv2):
         "confidence": confidence
     }
 
-def save_registered_face(beneficiary_id: str, photo_base64: str, filename_override: Optional[str] = None) -> Optional[str]:
+def save_registered_face_with_data(beneficiary_id: str, photo_base64: str, filename_override: Optional[str] = None):
+    """Save face photo to FACES_DIR and return (photo_url, compressed_data_url) for DB persistence."""
     if not photo_base64:
-        return None
+        return None, None
     try:
-        data = photo_base64
-        if "," in data:
-            data = data.split(",")[1]
-        raw_bytes = base64.b64decode(data)
-        np_arr = np.frombuffer(raw_bytes, np.uint8)
-        img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        img = _data_url_to_img(photo_base64)
         if img is not None:
-            uploads_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
-            os.makedirs(uploads_dir, exist_ok=True)
+            os.makedirs(FACES_DIR, exist_ok=True)
             fname = filename_override or f"{beneficiary_id}_registered.jpg"
-            filepath = os.path.join(uploads_dir, fname)
+            filepath = os.path.join(FACES_DIR, fname)
             cv2.imwrite(filepath, img)
-            return f"/uploads/faces/{fname}"
+            return f"/uploads/faces/{fname}", _encode_img_data_url(img)
     except Exception as e:
         print(f"Error saving registered face: {e}")
-    return None
+    return None, None
+
+def save_registered_face(beneficiary_id: str, photo_base64: str, filename_override: Optional[str] = None) -> Optional[str]:
+    url, _ = save_registered_face_with_data(beneficiary_id, photo_base64, filename_override=filename_override)
+    return url
 
 def _encode_audit_snapshot_data_url(img) -> Optional[str]:
     """Encode a compact JPEG data URL (~10KB) so captured verification faces persist even across ephemeral restarts."""
-    try:
-        h, w = img.shape[:2]
-        if w > 220:
-            scale = 220.0 / w
-            thumb = cv2.resize(img, (220, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
-        else:
-            thumb = img
-        ok, buf = cv2.imencode(".jpg", thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
-        if ok:
-            return "data:image/jpeg;base64," + base64.b64encode(buf).decode("ascii")
-    except Exception as e:
-        print(f"Error encoding audit thumbnail: {e}")
-    return None
+    return _encode_img_data_url(img, max_width=220, quality=78)
 
 def save_audit_snapshot(beneficiary_id: str, img, matched: bool) -> Optional[str]:
     try:
-        audit_dir = os.path.join(os.path.dirname(__file__), "uploads", "audit")
-        os.makedirs(audit_dir, exist_ok=True)
+        os.makedirs(AUDIT_DIR, exist_ok=True)
         tag = "MATCH" if matched else "MISMATCH"
         fname = f"{tag}_{beneficiary_id}_{datetime.now().strftime('%Y%m%d%H%M%S%f')}.jpg"
-        cv2.imwrite(os.path.join(audit_dir, fname), img)
+        cv2.imwrite(os.path.join(AUDIT_DIR, fname), img)
         return f"/uploads/audit/{fname}"
     except Exception as e:
         print(f"Error saving audit snapshot: {e}")
@@ -608,20 +726,36 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
     snap_data = _encode_audit_snapshot_data_url(img)
 
     # Collect candidate registered faces (primary holder + any registered family members)
+    # Restores from DB photo_data seamlessly if local ephemeral disk was cleared
     candidates = []
-    if beneficiary.photo_url:
-        reg_rel_path = beneficiary.photo_url.lstrip("/")
-        reg_full_path = os.path.join(os.path.dirname(__file__), reg_rel_path)
-        if not os.path.exists(reg_full_path):
-            reg_full_path = os.path.join(os.path.dirname(__file__), "uploads", "faces", f"{beneficiary.beneficiary_id}_registered.jpg")
-        if os.path.exists(reg_full_path):
+    if beneficiary.photo_url or getattr(beneficiary, "photo_data", None):
+        expected_fname = f"{beneficiary.beneficiary_id}_registered.jpg"
+        reg_full_path = None
+        if beneficiary.photo_url and beneficiary.photo_url.startswith("/uploads/"):
+            rel = beneficiary.photo_url.replace("/uploads/", "", 1)
+            cand_path = os.path.join(UPLOADS_DIR, rel)
+            if os.path.exists(cand_path):
+                reg_full_path = cand_path
+        if not reg_full_path:
+            fallback_path = os.path.join(FACES_DIR, expected_fname)
+            if os.path.exists(fallback_path):
+                reg_full_path = fallback_path
+            elif getattr(beneficiary, "photo_data", None):
+                reg_full_path = _restore_face_to_disk(beneficiary.photo_data, expected_fname)
+        if reg_full_path and os.path.exists(reg_full_path):
             candidates.append((None, reg_full_path))
 
-    for member in (beneficiary.members or []):
-        if member.photo_url:
-            m_path = os.path.join(os.path.dirname(__file__), member.photo_url.lstrip("/"))
-            if os.path.exists(m_path):
-                candidates.append((f"{member.name} ({member.relation})", m_path))
+    for idx, member in enumerate(beneficiary.members or []):
+        m_path = None
+        m_fname = os.path.basename(member.photo_url) if member.photo_url else f"{beneficiary.beneficiary_id}_member_{idx + 1}.jpg"
+        if member.photo_url and member.photo_url.startswith("/uploads/"):
+            cand_m = os.path.join(UPLOADS_DIR, member.photo_url.replace("/uploads/", "", 1))
+            if os.path.exists(cand_m):
+                m_path = cand_m
+        if not m_path and getattr(member, "photo_data", None):
+            m_path = _restore_face_to_disk(member.photo_data, m_fname)
+        if m_path and os.path.exists(m_path):
+            candidates.append((f"{member.name} ({member.relation})", m_path))
 
     if not candidates:
         audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, False)
@@ -717,10 +851,9 @@ def verify_beneficiary_face(req: FaceVerifyRequest, db: Session = Depends(get_db
 
     # Save photo snapshot for audit & display
     audit_url = save_audit_snapshot(beneficiary.beneficiary_id, img, True)
-    uploads_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
-    os.makedirs(uploads_dir, exist_ok=True)
+    os.makedirs(FACES_DIR, exist_ok=True)
     filename = f"{beneficiary.beneficiary_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}.jpg"
-    filepath = os.path.join(uploads_dir, filename)
+    filepath = os.path.join(FACES_DIR, filename)
     cv2.imwrite(filepath, img)
     photo_url = f"/uploads/faces/{filename}"
 
@@ -1070,7 +1203,12 @@ class BeneficiaryCreateUpdate(BaseModel):
     members: Optional[List[FamilyMemberInput]] = None
 
 def _sync_household_members(db: Session, beneficiary: models.Beneficiary, members_input: List[FamilyMemberInput]):
-    """Replace household members list cleanly while preserving/saving member face photos."""
+    """Replace household members list cleanly while preserving/saving member face photos and DB photo_data."""
+    existing_data_by_url = {
+        m.photo_url: getattr(m, "photo_data", None)
+        for m in db.query(models.FamilyMember).filter(models.FamilyMember.beneficiary_id == beneficiary.beneficiary_id).all()
+        if getattr(m, "photo_data", None)
+    }
     db.query(models.FamilyMember).filter(
         models.FamilyMember.beneficiary_id == beneficiary.beneficiary_id
     ).delete()
@@ -1079,20 +1217,33 @@ def _sync_household_members(db: Session, beneficiary: models.Beneficiary, member
         if not m_name:
             continue
         photo_url = m.photo_url
+        photo_data = existing_data_by_url.get(photo_url) if photo_url else None
+        if photo_url and photo_url.startswith("data:image/"):
+            photo_data = photo_url
+            saved_url, saved_data = save_registered_face_with_data(
+                beneficiary.beneficiary_id,
+                photo_url,
+                filename_override=f"{beneficiary.beneficiary_id}_member_{idx + 1}.jpg"
+            )
+            if saved_url:
+                photo_url = saved_url
+                photo_data = saved_data or photo_data
         if m.photo_base64:
-            saved = save_registered_face(
+            saved_url, saved_data = save_registered_face_with_data(
                 beneficiary.beneficiary_id,
                 m.photo_base64,
                 filename_override=f"{beneficiary.beneficiary_id}_member_{idx + 1}.jpg"
             )
-            if saved:
-                photo_url = saved
+            if saved_url:
+                photo_url = saved_url
+                photo_data = saved_data
         db.add(models.FamilyMember(
             beneficiary_id=beneficiary.beneficiary_id,
             name=m_name,
             relation=m.relation or "Member",
             age=m.age,
-            photo_url=photo_url
+            photo_url=photo_url,
+            photo_data=photo_data
         ))
 
 @app.post("/api/beneficiaries")
@@ -1101,7 +1252,7 @@ def create_beneficiary(req: BeneficiaryCreateUpdate, db: Session = Depends(get_d
     if existing:
         raise HTTPException(status_code=400, detail="Beneficiary ID already exists")
         
-    photo_url = save_registered_face(req.beneficiary_id, req.photo_base64) if req.photo_base64 else None
+    photo_url, photo_data = save_registered_face_with_data(req.beneficiary_id, req.photo_base64) if req.photo_base64 else (None, None)
     member_count = max(req.family_members, len(req.members or []))
     
     new_b = models.Beneficiary(
@@ -1119,7 +1270,8 @@ def create_beneficiary(req: BeneficiaryCreateUpdate, db: Session = Depends(get_d
         phone_number=req.phone_number,
         address=req.address,
         status=req.status,
-        photo_url=photo_url
+        photo_url=photo_url,
+        photo_data=photo_data
     )
     db.add(new_b)
     db.flush()
@@ -1150,9 +1302,10 @@ def update_beneficiary(id: int, req: BeneficiaryCreateUpdate, db: Session = Depe
     b.status = req.status
     
     if req.photo_base64:
-        saved_url = save_registered_face(b.beneficiary_id, req.photo_base64)
+        saved_url, saved_data = save_registered_face_with_data(b.beneficiary_id, req.photo_base64)
         if saved_url:
             b.photo_url = saved_url
+            b.photo_data = saved_data
 
     if req.members is not None:
         _sync_household_members(db, b, req.members)
@@ -2288,10 +2441,9 @@ def get_hardware_diagnostics():
         }
     return hardware_diagnostics
 
-# Mount uploads for face snapshots
-uploads_dir = os.path.join(os.path.dirname(__file__), "uploads")
-os.makedirs(uploads_dir, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+# Mount uploads for face snapshots (uses persistent DATA_DIR/uploads when configured)
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 # Mount static files at the end
 # Assuming frontend files are in ../frontend relative to backend

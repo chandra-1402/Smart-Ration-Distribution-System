@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Enum, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Boolean, Enum, ForeignKey
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
@@ -38,6 +38,7 @@ class Beneficiary(Base):
     address = Column(String, nullable=True)
     status = Column(String, default=BeneficiaryStatus.ACTIVE.value)
     photo_url = Column(String, nullable=True)
+    photo_data = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -111,6 +112,7 @@ class FamilyMember(Base):
     relation = Column(String, default="Member")
     age = Column(Integer, nullable=True)
     photo_url = Column(String, nullable=True)
+    photo_data = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     household = relationship("Beneficiary", back_populates="members")
