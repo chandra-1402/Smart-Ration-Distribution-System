@@ -28,10 +28,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // DOM Elements - Details
     const detName = document.getElementById('det-name');
     const detId = document.getElementById('det-id');
-    const detMembers = document.getElementById('det-members');
-    const detMonthly = document.getElementById('det-monthly');
-    const detCollected = document.getElementById('det-collected');
     const detRemaining = document.getElementById('det-remaining');
+    const qtyInput = document.getElementById('dispense-qty-input');
+    const withdrawError = document.getElementById('withdraw-error');
+    const confirmDispenseBtn = document.getElementById('confirm-dispense-btn');
+    const detailsCancelBtn = document.getElementById('details-cancel-btn');
 
     // DOM Elements - Dispense
     const dispCurrent = document.getElementById('disp-current');
@@ -45,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // DOM Elements - Complete
     const compTarget = document.getElementById('comp-target');
     const compActual = document.getElementById('comp-actual');
+    const compRemaining = document.getElementById('comp-remaining');
     const compTxid = document.getElementById('comp-txid');
     const compUid = document.getElementById('comp-uid');
     const compDatetime = document.getElementById('comp-datetime');
@@ -299,17 +301,18 @@ document.addEventListener('DOMContentLoaded', () => {
             detPhoto.src = data.photo_url || base64Img;
             detName.textContent = currentBeneficiary.name;
             detId.textContent = currentBeneficiary.beneficiary_id;
-            detMembers.textContent = currentBeneficiary.family_members;
-            detMonthly.textContent = Number(currentBeneficiary.monthly_entitlement || 0).toFixed(2);
-            detCollected.textContent = Number(currentBeneficiary.collected_quantity || 0).toFixed(2);
 
             const maxWithdrawable = Number(currentBeneficiary.withdrawable_now ?? currentBeneficiary.remaining_quantity ?? 0);
             detRemaining.textContent = maxWithdrawable.toFixed(2);
 
-            showScreen(detailsScreen);
+            if (qtyInput) {
+                qtyInput.max = maxWithdrawable;
+                qtyInput.step = maxWithdrawable <= 2 ? '0.05' : '0.1';
+                qtyInput.value = maxWithdrawable.toFixed(2);
+            }
+            if (withdrawError) withdrawError.classList.add('hidden');
 
-            // Wait 2.5 seconds then automatically start dispensing allowed quota
-            setTimeout(() => startDispensing(currentBeneficiary.beneficiary_id, maxWithdrawable), 2500);
+            showScreen(detailsScreen);
 
         } catch (err) {
             console.error("Biometric verification error:", err);
@@ -381,6 +384,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    if (qtyInput) {
+        qtyInput.addEventListener('input', () => {
+            if (withdrawError) withdrawError.classList.add('hidden');
+        });
+    }
+
+    if (confirmDispenseBtn) {
+        confirmDispenseBtn.addEventListener('click', () => {
+            if (!currentBeneficiary) return;
+            const maxWithdrawable = Number(currentBeneficiary.withdrawable_now ?? currentBeneficiary.remaining_quantity ?? 0);
+            const qty = qtyInput ? parseFloat(qtyInput.value) : maxWithdrawable;
+            if (isNaN(qty) || qty <= 0) {
+                if (withdrawError) {
+                    withdrawError.textContent = 'Please enter a valid quantity greater than 0 KG.';
+                    withdrawError.classList.remove('hidden');
+                }
+                return;
+            }
+            if (qty > maxWithdrawable + 1e-6) {
+                if (withdrawError) {
+                    withdrawError.textContent = `Maximum available quota is ${maxWithdrawable.toFixed(2)} KG.`;
+                    withdrawError.classList.remove('hidden');
+                }
+                return;
+            }
+            startDispensing(currentBeneficiary.beneficiary_id, qty);
+        });
+    }
+
+    if (detailsCancelBtn) {
+        detailsCancelBtn.addEventListener('click', () => {
+            showScreen(verifyScreen);
+        });
+    }
+
     async function startDispensing(beneficiaryId, requestedQty = null) {
         try {
             const payloadBody = { beneficiary_id: beneficiaryId };
@@ -440,6 +478,10 @@ document.addEventListener('DOMContentLoaded', () => {
     function showCompletionScreen(payload) {
         compTarget.textContent = payload.targetWeight.toFixed(2) + ' KG';
         compActual.textContent = payload.currentWeight.toFixed(2) + ' KG';
+        if (compRemaining && currentBeneficiary) {
+            const remAfter = Math.max(0, Number(currentBeneficiary.remaining_quantity || 0) - payload.currentWeight);
+            compRemaining.textContent = remAfter.toFixed(2) + ' KG';
+        }
         compTxid.textContent = payload.jobId;
         compUid.textContent = payload.beneficiaryId;
         compDatetime.textContent = new Date().toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase();
