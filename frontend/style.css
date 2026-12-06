@@ -328,23 +328,65 @@ body {
 
 .kiosk-steps-strip {
     margin-top: 20px;
-    padding: 12px 14px;
+    padding: 10px 12px;
     background: #f6faf7;
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 12.5px;
+    gap: 6px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-muted);
 }
 
+.kiosk-step-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    text-align: center;
+    line-height: 1.25;
+}
+
+.step-icon-circle {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1.5px solid #d1e7d8;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.step-svg {
+    width: 19px;
+    height: 19px;
+}
+
 .kiosk-steps-strip .active-step {
-    color: var(--primary);
+    color: var(--primary-hover);
     background: var(--green-soft);
-    padding: 4px 10px;
-    border-radius: 6px;
+    border: 1px solid #86efac;
+}
+
+.kiosk-steps-strip .active-step .step-icon-circle {
+    background: var(--primary);
+    border-color: var(--yellow);
+    color: #ffffff;
+}
+
+.step-arrow {
+    color: #94a3b8;
+    font-weight: 800;
+    font-size: 14px;
+    flex-shrink: 0;
 }
 
 .face-instruction-box {
