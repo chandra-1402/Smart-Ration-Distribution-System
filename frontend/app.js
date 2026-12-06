@@ -54,11 +54,367 @@ document.addEventListener('DOMContentLoaded', () => {
     let ws = null;
     let currentBeneficiary = null;
     let currentJobId = null;
+    let lastMatchedMember = null;
+    let lastDispenseTarget = null;
+    let lastCompletionPayload = null;
+    let activeScreenName = 'verification';
+    let livenessStateKey = 'livenessSearching';
+
+    // --- Bilingual Translation (English & Hindi) + Voice Guidance Engine ---
+    const I18N = {
+        en: {
+            brandTitle: 'RATIONSETU',
+            brandSub: 'SMART RATION DISTRIBUTION SYSTEM',
+            govtPill: 'GOVT. OF INDIA',
+            readyPill: 'MACHINE READY',
+            voiceOn: '🔊 Voice ON',
+            voiceOff: '🔇 Voice OFF',
+            listenBtn: '🔊 Listen',
+            step1Badge: 'STEP 1 • IDENTIFY BENEFICIARY',
+            step1Title: 'Enter Your Ration ID',
+            step1Sub: 'Use the touchscreen keyboard to enter your beneficiary ID and start ration collection.',
+            idLabel: 'Ration / Beneficiary ID',
+            idPlaceholder: 'Tap keys → (e.g. JH1001)',
+            verifyBtn: 'VERIFY & START →',
+            stepProgress1: '1. Enter ID',
+            stepProgress2: '2. Face Check',
+            stepProgress3: '3. Collect Grain',
+            kbdAlphaLabel: 'TOUCHSCREEN KEYBOARD',
+            kbdClear: 'Clear',
+            livenessSearching: 'Position face inside oval',
+            livenessBlink: 'Please BLINK your eyes now',
+            livenessManualReady: 'Camera Ready - Click Manual Capture',
+            livenessAuth: 'Authenticating...',
+            livenessBlinkAuth: 'Blink Confirmed! Authenticating...',
+            livenessManualAuth: 'Manual Capture! Authenticating...',
+            step2Badge: 'STEP 2 • BIOMETRIC LIVENESS',
+            step2Title: 'Face Authentication',
+            faceBenPrefix: 'Beneficiary:',
+            faceBenLoading: 'Verifying Beneficiary...',
+            faceSubtext: '👁️ Look directly at the camera frame and <strong>BLINK YOUR EYES</strong> to verify &amp; capture automatically.',
+            manualSnapBtn: '📸 Capture & Verify Face',
+            faceCancelBtn: '← Cancel & Return',
+            loadTitle: 'VERIFYING BENEFICIARY...',
+            loadStep1: 'Checking registration...',
+            loadStep2: 'Checking entitlement...',
+            loadStep3: 'Checking remaining quota...',
+            verifiedShield: 'Biometric Face Verified',
+            idTag: 'ID:',
+            remainingTag: 'Remaining:',
+            kgUnit: 'KG',
+            qtyLabel: 'Enter Quantity to Withdraw (KG)',
+            qtyClear: 'Clear',
+            qtyPlaceholder: 'Tap numeric keys →',
+            confirmBtn: 'CONFIRM & DISPENSE →',
+            startingBtn: 'STARTING...',
+            cancelBtn: '← Cancel',
+            kbdNumLabel: 'QUANTITY KEYPAD (KG)',
+            collectedBy: 'Collected by',
+            dispBadge: 'DISPENSING IN PROGRESS',
+            dispTitle: 'ACTIVE DISPENSING',
+            dispWarn: '⚠️ Do not remove grain container',
+            liveWeightLabel: 'LIVE LOAD CELL WEIGHT',
+            targetWeightLabel: 'Target Weight',
+            remainingDispLabel: 'Remaining to Dispense',
+            benIdLabel: 'Beneficiary ID:',
+            benNameLabel: 'Name:',
+            compTitle: 'RATION DISPENSED',
+            compSub: 'Transaction Successful',
+            compTargetLabel: 'Target Quantity',
+            compActualLabel: 'Actual Dispensed',
+            compRemLabel: 'Remaining Left',
+            compTxLabel: 'Transaction ID:',
+            compUidLabel: 'Beneficiary ID:',
+            compDtLabel: 'Date & Time:',
+            compThanks: 'Thank you for using RationSetu Smart Ration System.',
+            resetBtn: 'NEW TRANSACTION →',
+            errEmptyId: 'Please enter your Ration or Beneficiary ID.',
+            errInvalidQty: 'Please enter a valid quantity greater than 0 KG.',
+            errMaxQuota: 'Maximum available quota is {max} KG.',
+            errCamera: 'Camera access is needed for Face Biometric Authentication. Please allow camera permissions.',
+            errFaceMismatch: 'Face did not match registered records.',
+            errVerifyFailed: 'Verification failed. Please check your Beneficiary ID.'
+        },
+        hi: {
+            brandTitle: 'राशनसेतु',
+            brandSub: 'स्मार्ट राशन वितरण प्रणाली',
+            govtPill: 'भारत सरकार',
+            readyPill: 'मशीन तैयार',
+            voiceOn: '🔊 आवाज़ चालू',
+            voiceOff: '🔇 आवाज़ बंद',
+            listenBtn: '🔊 सुनें',
+            step1Badge: 'चरण 1 • लाभार्थी पहचान',
+            step1Title: 'अपना राशन आईडी दर्ज करें',
+            step1Sub: 'राशन लेने के लिए टचस्क्रीन कीबोर्ड से अपना लाभार्थी आईडी दर्ज करें।',
+            idLabel: 'राशन / लाभार्थी आईडी',
+            idPlaceholder: 'कुंजियाँ दबाएं → (जैसे JH1001)',
+            verifyBtn: 'सत्यापित करें और शुरू करें →',
+            stepProgress1: '1. आईडी दर्ज करें',
+            stepProgress2: '2. चेहरा जांच',
+            stepProgress3: '3. अनाज प्राप्त करें',
+            kbdAlphaLabel: 'टचस्क्रीन कीबोर्ड',
+            kbdClear: 'साफ़',
+            livenessSearching: 'चेहरा अंडाकार घेरे में रखें',
+            livenessBlink: 'कृपया अभी अपनी आँखें झपकाएं',
+            livenessManualReady: 'कैमरा तैयार है - फोटो कैप्चर दबाएं',
+            livenessAuth: 'सत्यापन हो रहा है...',
+            livenessBlinkAuth: 'पलक झपकना सफल! सत्यापन हो रहा है...',
+            livenessManualAuth: 'फोटो कैप्चर! सत्यापन हो रहा है...',
+            step2Badge: 'चरण 2 • बायोमेट्रिक चेहरा जांच',
+            step2Title: 'चेहरा सत्यापन',
+            faceBenPrefix: 'लाभार्थी:',
+            faceBenLoading: 'लाभार्थी सत्यापित हो रहा है...',
+            faceSubtext: '👁️ कैमरे की ओर सीधे देखें और स्वतः सत्यापन के लिए <strong>अपनी आँखें झपकाएं</strong>।',
+            manualSnapBtn: '📸 फोटो कैप्चर और सत्यापित करें',
+            faceCancelBtn: '← रद्द करें और वापस जाएं',
+            loadTitle: 'लाभार्थी की जांच हो रही है...',
+            loadStep1: 'पंजीकरण की जांच हो रही है...',
+            loadStep2: 'राशन पात्रता की जांच हो रही है...',
+            loadStep3: 'शेष कोटा की जांच हो रही है...',
+            verifiedShield: 'चेहरा सत्यापित हो गया',
+            idTag: 'आईडी:',
+            remainingTag: 'शेष कोटा:',
+            kgUnit: 'किग्रा',
+            qtyLabel: 'निकालने के लिए मात्रा दर्ज करें (किग्रा)',
+            qtyClear: 'साफ़ करें',
+            qtyPlaceholder: 'नंबर कीपैड दबाएं →',
+            confirmBtn: 'पुष्टि करें और राशन निकालें →',
+            startingBtn: 'शुरू हो रहा है...',
+            cancelBtn: '← रद्द करें',
+            kbdNumLabel: 'मात्रा कीपैड (किग्रा)',
+            collectedBy: 'संग्रहकर्ता:',
+            dispBadge: 'अनाज वितरण जारी है',
+            dispTitle: 'राशन निकल रहा है',
+            dispWarn: '⚠️ कृपया अनाज का बर्तन न हटाएं',
+            liveWeightLabel: 'वर्तमान तौल (लोड सेल)',
+            targetWeightLabel: 'लक्ष्य वजन',
+            remainingDispLabel: 'शेष वितरण',
+            benIdLabel: 'लाभार्थी आईडी:',
+            benNameLabel: 'नाम:',
+            compTitle: 'राशन वितरण पूर्ण',
+            compSub: 'लेन-देन सफल रहा',
+            compTargetLabel: 'लक्ष्य मात्रा',
+            compActualLabel: 'वास्तविक वितरित मात्रा',
+            compRemLabel: 'बचा हुआ कोटा',
+            compTxLabel: 'लेन-देन आईडी:',
+            compUidLabel: 'लाभार्थी आईडी:',
+            compDtLabel: 'दिनांक और समय:',
+            compThanks: 'राशनसेतु स्मार्ट राशन प्रणाली का उपयोग करने के लिए धन्यवाद।',
+            resetBtn: 'नया लेन-देन शुरू करें →',
+            errEmptyId: 'कृपया अपना राशन या लाभार्थी आईडी दर्ज करें।',
+            errInvalidQty: 'कृपया 0 किग्रा से अधिक सही मात्रा दर्ज करें।',
+            errMaxQuota: 'अधिकतम उपलब्ध कोटा {max} किग्रा है।',
+            errCamera: 'चेहरा सत्यापन के लिए कैमरा अनुमति आवश्यक है। कृपया कैमरा एक्सेस दें।',
+            errFaceMismatch: 'चेहरा पंजीकृत रिकॉर्ड से मेल नहीं खाया।',
+            errVerifyFailed: 'सत्यापन विफल रहा। कृपया अपना लाभार्थी आईडी जांचें।'
+        }
+    };
+
+    const langEnBtn = document.getElementById('lang-en-btn');
+    const langHiBtn = document.getElementById('lang-hi-btn');
+    const voiceToggleBtn = document.getElementById('kiosk-voice-toggle');
+
+    let currentLang = localStorage.getItem('rationsetu_kiosk_lang') === 'hi' ? 'hi' : 'en';
+    let voiceEnabled = localStorage.getItem('rationsetu_kiosk_voice') !== 'false';
+    let availableVoices = [];
+    let verifySpokenOnce = false;
+
+    function t(key, vars = {}) {
+        const dict = I18N[currentLang] || I18N.en;
+        let text = dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
+        Object.entries(vars).forEach(([k, v]) => {
+            text = text.replace(`{${k}}`, v);
+        });
+        return text;
+    }
+
+    function refreshVoices() {
+        if (!('speechSynthesis' in window)) return;
+        availableVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ('speechSynthesis' in window) {
+        refreshVoices();
+        window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    }
+
+    function pickVoiceForLang(lang) {
+        if (!availableVoices.length) refreshVoices();
+        if (lang === 'hi') {
+            return availableVoices.find(v => /^hi[-_]?IN/i.test(v.lang))
+                || availableVoices.find(v => /^hi/i.test(v.lang))
+                || null;
+        }
+        return availableVoices.find(v => /^en[-_]?IN/i.test(v.lang))
+            || availableVoices.find(v => /^en[-_]?(GB|US)/i.test(v.lang))
+            || availableVoices.find(v => /^en/i.test(v.lang))
+            || null;
+    }
+
+    function updateVoiceToggleUI() {
+        if (!voiceToggleBtn) return;
+        voiceToggleBtn.textContent = voiceEnabled ? t('voiceOn') : t('voiceOff');
+        voiceToggleBtn.setAttribute('aria-pressed', String(voiceEnabled));
+        voiceToggleBtn.classList.toggle('muted', !voiceEnabled);
+        if (!voiceEnabled) voiceToggleBtn.classList.remove('speaking');
+    }
+
+    function speakText(text, force = false) {
+        if (!text || (!voiceEnabled && !force) || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = currentLang === 'hi' ? 'hi-IN' : 'en-IN';
+            const voice = pickVoiceForLang(currentLang);
+            if (voice) utter.voice = voice;
+            utter.rate = currentLang === 'hi' ? 0.94 : 0.96;
+            utter.pitch = 1.0;
+
+            utter.onstart = () => {
+                if (voiceToggleBtn) voiceToggleBtn.classList.add('speaking');
+            };
+            const done = () => {
+                if (voiceToggleBtn) voiceToggleBtn.classList.remove('speaking');
+            };
+            utter.onend = done;
+            utter.onerror = done;
+
+            window.speechSynthesis.speak(utter);
+        } catch (e) {}
+    }
+
+    function getScreenVoiceCommand(screenName = activeScreenName) {
+        if (screenName === 'face') {
+            const name = currentBeneficiary ? currentBeneficiary.name : '';
+            if (currentLang === 'hi') {
+                return `${name ? name + ' जी, ' : ''}आपका राशन आईडी सत्यापित हो गया है। कृपया कैमरे की ओर सीधे देखें और सत्यापन के लिए अपनी आँखें झपकाएं, या फोटो कैप्चर बटन दबाएं।`;
+            }
+            return `${name ? name + ', ' : ''}your Ration ID is verified. Please look directly into the camera and blink your eyes to verify your face, or press Capture and Verify Face.`;
+        }
+        if (screenName === 'details') {
+            const name = currentBeneficiary ? currentBeneficiary.name : '';
+            const rem = currentBeneficiary
+                ? Number(currentBeneficiary.withdrawable_now ?? currentBeneficiary.remaining_quantity ?? 0).toFixed(2)
+                : '0';
+            if (currentLang === 'hi') {
+                return `${name ? name + ' जी, ' : ''}आपका चेहरा सत्यापित हो गया है। आपका शेष राशन कोटा ${rem} किलोग्राम है। कृपया दाईं ओर नंबर कीपैड से अनाज की मात्रा दर्ज करें और पुष्टि करें और राशन निकालें बटन दबाएं।`;
+            }
+            return `Face verified${name ? ' for ' + name : ''}. Your remaining quota is ${rem} kilograms. Please enter the quantity to withdraw using the number keypad, then tap Confirm and Dispense.`;
+        }
+        if (screenName === 'dispensing') {
+            const target = lastDispenseTarget ? lastDispenseTarget.toFixed(2) : '';
+            if (currentLang === 'hi') {
+                return `${target ? target + ' किलोग्राम ' : ''}अनाज निकाला जा रहा है। कृपया पूरा अनाज निकलने तक अपना बर्तन मशीन के नीचे ही रखें।`;
+            }
+            return `Dispensing ${target ? target + ' kilograms of ' : ''}grain. Please keep your container under the nozzle and do not remove it.`;
+        }
+        if (screenName === 'completion') {
+            const actual = lastCompletionPayload ? Number(lastCompletionPayload.currentWeight || 0).toFixed(2) : '';
+            if (currentLang === 'hi') {
+                return `लेन-देन सफल रहा। ${actual ? actual + ' किलोग्राम अनाज वितरित किया गया है। ' : ''}कृपया अपना राशन ले लें। राशन सेतु का उपयोग करने के लिए धन्यवाद।`;
+            }
+            return `Transaction successful. ${actual ? actual + ' kilograms of grain dispensed. ' : ''}Please collect your ration. Thank you for using Ration Setu.`;
+        }
+        // Default: verification screen
+        if (currentLang === 'hi') {
+            return 'राशन सेतु में आपका स्वागत है। कृपया दाईं ओर दिए गए टचस्क्रीन कीबोर्ड से अपना राशन या लाभार्थी आईडी दर्ज करें, और सत्यापित करें बटन दबाएं।';
+        }
+        return 'Welcome to Ration Setu. Please enter your Ration or Beneficiary ID using the touchscreen keyboard on the right, then press Verify and Start.';
+    }
+
+    function applyTranslations() {
+        document.documentElement.lang = currentLang;
+        if (langEnBtn) langEnBtn.classList.toggle('active', currentLang === 'en');
+        if (langHiBtn) langHiBtn.classList.toggle('active', currentLang === 'hi');
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (key) el.textContent = t(key);
+        });
+        document.querySelectorAll('[data-i18n-html]').forEach(el => {
+            const key = el.getAttribute('data-i18n-html');
+            if (key) el.innerHTML = t(key);
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+            const key = el.getAttribute('data-i18n-placeholder');
+            if (key) el.setAttribute('placeholder', t(key));
+        });
+
+        // Update dynamic elements that store state
+        if (livenessText && livenessStateKey) {
+            livenessText.textContent = t(livenessStateKey);
+        }
+        if (faceBenInfo) {
+            faceBenInfo.innerHTML = currentBeneficiary
+                ? `${t('faceBenPrefix')} <strong>${currentBeneficiary.name}</strong> (${currentBeneficiary.beneficiary_id})`
+                : t('faceBenLoading');
+        }
+        if (detName && currentBeneficiary) {
+            detName.textContent = lastMatchedMember
+                ? `${currentBeneficiary.name} (${t('collectedBy')} ${lastMatchedMember})`
+                : currentBeneficiary.name;
+        }
+        if (confirmDispenseBtn) {
+            confirmDispenseBtn.textContent = confirmDispenseBtn.disabled ? t('startingBtn') : t('confirmBtn');
+        }
+        updateVoiceToggleUI();
+    }
+
+    function setLanguage(lang, speak = true) {
+        currentLang = lang === 'hi' ? 'hi' : 'en';
+        localStorage.setItem('rationsetu_kiosk_lang', currentLang);
+        applyTranslations();
+        if (speak) {
+            speakText(getScreenVoiceCommand(activeScreenName));
+        }
+    }
+
+    if (langEnBtn) langEnBtn.addEventListener('click', () => setLanguage('en', true));
+    if (langHiBtn) langHiBtn.addEventListener('click', () => setLanguage('hi', true));
+
+    if (voiceToggleBtn) {
+        voiceToggleBtn.addEventListener('click', () => {
+            voiceEnabled = !voiceEnabled;
+            localStorage.setItem('rationsetu_kiosk_voice', String(voiceEnabled));
+            updateVoiceToggleUI();
+            if (voiceEnabled) {
+                speakText(getScreenVoiceCommand(activeScreenName), true);
+            } else if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        });
+    }
+
+    document.querySelectorAll('.kiosk-listen-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const targetScreen = btn.getAttribute('data-voice-screen') || activeScreenName;
+            if (!voiceEnabled) {
+                voiceEnabled = true;
+                localStorage.setItem('rationsetu_kiosk_voice', 'true');
+                updateVoiceToggleUI();
+            }
+            speakText(getScreenVoiceCommand(targetScreen), true);
+        });
+    });
+
+    if (idInput) {
+        idInput.addEventListener('focus', () => {
+            if (!verifySpokenOnce && activeScreenName === 'verification') {
+                verifySpokenOnce = true;
+                speakText(getScreenVoiceCommand('verification'));
+            }
+        });
+    }
+
+    // Apply initial saved language immediately
+    applyTranslations();
 
     // Helper: Show Screen
-    function showScreen(screenEl) {
+    function showScreen(screenEl, screenName = null) {
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
         screenEl.classList.add('active');
+        if (screenName) {
+            activeScreenName = screenName;
+        }
     }
 
     let pollInterval = null;
@@ -136,7 +492,8 @@ document.addEventListener('DOMContentLoaded', () => {
         faceOval.className = 'face-oval';
         livenessPill.className = 'liveness-pill searching';
         livenessIcon.textContent = '👤';
-        livenessText.textContent = 'Position face inside oval';
+        livenessStateKey = 'livenessSearching';
+        livenessText.textContent = t(livenessStateKey);
 
         try {
             cameraStream = await navigator.mediaDevices.getUserMedia({
@@ -147,8 +504,9 @@ document.addEventListener('DOMContentLoaded', () => {
             await faceVideo.play();
         } catch (err) {
             console.error("Camera access error:", err);
-            alert("Camera access is needed for Face Biometric Authentication. Please allow camera permissions.");
-            showScreen(verifyScreen);
+            speakText(t('errCamera'));
+            alert(t('errCamera'));
+            showScreen(verifyScreen, 'verification');
             return;
         }
 
@@ -171,7 +529,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof FaceMesh === 'undefined') {
             console.warn("MediaPipe FaceMesh not loaded from CDN. Manual capture available.");
             livenessPill.className = 'liveness-pill blink';
-            livenessText.textContent = 'Camera Ready - Click Manual Capture';
+            livenessStateKey = 'livenessManualReady';
+            livenessText.textContent = t(livenessStateKey);
             return;
         }
 
@@ -221,7 +580,8 @@ document.addEventListener('DOMContentLoaded', () => {
             faceOval.className = 'face-oval';
             livenessPill.className = 'liveness-pill searching';
             livenessIcon.textContent = '👤';
-            livenessText.textContent = 'Position face inside oval';
+            livenessStateKey = 'livenessSearching';
+            livenessText.textContent = t(livenessStateKey);
             return;
         }
 
@@ -229,7 +589,8 @@ document.addEventListener('DOMContentLoaded', () => {
         faceOval.className = 'face-oval aligned blink-prompt';
         livenessPill.className = 'liveness-pill blink';
         livenessIcon.textContent = '👁️';
-        livenessText.textContent = 'Please BLINK your eyes now';
+        livenessStateKey = 'livenessBlink';
+        livenessText.textContent = t(livenessStateKey);
 
         // Eye Aspect Ratio for blink detection
         const leftEAR = computeEAR(landmarks, 386, 374, 362, 263);
@@ -246,12 +607,12 @@ document.addEventListener('DOMContentLoaded', () => {
             eyesClosed = false;
             // Valid natural human blink is between 80ms and 800ms
             if (duration >= 80 && duration <= 800) {
-                captureAndAuthenticateFace("Blink Confirmed! Authenticating...");
+                captureAndAuthenticateFace('livenessBlinkAuth');
             }
         }
     }
 
-    async function captureAndAuthenticateFace(statusMessage = "Authenticating...") {
+    async function captureAndAuthenticateFace(statusKey = 'livenessAuth') {
         if (isAuthenticating) return;
         isAuthenticating = true;
 
@@ -260,7 +621,8 @@ document.addEventListener('DOMContentLoaded', () => {
         faceOval.className = 'face-oval success';
         livenessPill.className = 'liveness-pill success';
         livenessIcon.textContent = '✓';
-        livenessText.textContent = statusMessage;
+        livenessStateKey = statusKey;
+        livenessText.textContent = t(statusKey);
 
         // Capture frame FIRST while video is active, then pause cleanly
         faceCanvas.width = 320;
@@ -299,8 +661,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Populate details & photo
             detPhoto.src = data.photo_url || base64Img;
-            detName.textContent = data.matched_member
-                ? `${currentBeneficiary.name} (Collected by ${data.matched_member})`
+            lastMatchedMember = data.matched_member || null;
+            detName.textContent = lastMatchedMember
+                ? `${currentBeneficiary.name} (${t('collectedBy')} ${lastMatchedMember})`
                 : currentBeneficiary.name;
             detId.textContent = currentBeneficiary.beneficiary_id;
 
@@ -313,30 +676,33 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (confirmDispenseBtn) {
                 confirmDispenseBtn.disabled = false;
-                confirmDispenseBtn.textContent = 'CONFIRM';
+                confirmDispenseBtn.textContent = t('confirmBtn');
             }
             if (withdrawError) withdrawError.classList.add('hidden');
 
-            showScreen(detailsScreen);
+            showScreen(detailsScreen, 'details');
+            speakText(getScreenVoiceCommand('details'));
             if (qtyInput) setTimeout(() => { qtyInput.focus(); qtyInput.select(); }, 50);
 
         } catch (err) {
             console.error("Biometric verification error:", err);
             stopCamera();
-            alert(err.message || "Face not Matched");
-            showScreen(verifyScreen);
+            speakText(t('errFaceMismatch'));
+            alert(err.message || t('errFaceMismatch'));
+            showScreen(verifyScreen, 'verification');
         }
     }
 
     // Manual Capture Fallback
     manualSnapBtn.addEventListener('click', () => {
-        captureAndAuthenticateFace("Manual Capture! Authenticating...");
+        captureAndAuthenticateFace('livenessManualAuth');
     });
 
     // Face Auth Cancel Button
     faceCancelBtn.addEventListener('click', () => {
         stopCamera();
-        showScreen(verifyScreen);
+        showScreen(verifyScreen, 'verification');
+        speakText(getScreenVoiceCommand('verification'));
     });
 
     // Built-In Touchscreen Keyboard Controller
@@ -389,10 +755,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     verifyBtn.addEventListener('click', async () => {
         const id = idInput.value.trim();
-        if(!id) return;
+        if(!id) {
+            errorMsg.textContent = t('errEmptyId');
+            errorMsg.classList.remove('hidden');
+            speakText(t('errEmptyId'));
+            return;
+        }
 
         errorMsg.classList.add('hidden');
-        showScreen(loadScreen);
+        showScreen(loadScreen, 'loading');
 
         try {
             const res = await fetch('/api/beneficiaries/verify', {
@@ -409,7 +780,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if(!res.ok) {
-                let msg = 'Verification failed';
+                let msg = t('errVerifyFailed');
                 if (data && data.detail) {
                     msg = Array.isArray(data.detail) ? data.detail[0].msg : data.detail;
                 }
@@ -417,16 +788,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             currentBeneficiary = data;
+            lastMatchedMember = null;
             
             // Transition to Aadhaar Face Liveness Authentication
-            faceBenInfo.innerHTML = `Beneficiary: <strong>${data.name}</strong> (${data.beneficiary_id})`;
-            showScreen(faceAuthScreen);
+            faceBenInfo.innerHTML = `${t('faceBenPrefix')} <strong>${data.name}</strong> (${data.beneficiary_id})`;
+            showScreen(faceAuthScreen, 'face');
+            speakText(getScreenVoiceCommand('face'));
             startFaceAuthentication();
 
         } catch (err) {
             errorMsg.textContent = err.message;
             errorMsg.classList.remove('hidden');
-            showScreen(verifyScreen);
+            showScreen(verifyScreen, 'verification');
+            speakText(currentLang === 'hi' ? t('errVerifyFailed') : err.message);
         }
     });
 
@@ -448,28 +822,33 @@ document.addEventListener('DOMContentLoaded', () => {
             const maxWithdrawable = Number(currentBeneficiary.withdrawable_now ?? currentBeneficiary.remaining_quantity ?? 0);
             const qty = qtyInput ? parseFloat(qtyInput.value) : maxWithdrawable;
             if (isNaN(qty) || qty <= 0) {
+                const msg = t('errInvalidQty');
                 if (withdrawError) {
-                    withdrawError.textContent = 'Please enter a valid quantity greater than 0 KG.';
+                    withdrawError.textContent = msg;
                     withdrawError.classList.remove('hidden');
                 }
+                speakText(msg);
                 return;
             }
             if (qty > maxWithdrawable + 1e-6) {
+                const msg = t('errMaxQuota', { max: maxWithdrawable.toFixed(2) });
                 if (withdrawError) {
-                    withdrawError.textContent = `Maximum available quota is ${maxWithdrawable.toFixed(2)} KG.`;
+                    withdrawError.textContent = msg;
                     withdrawError.classList.remove('hidden');
                 }
+                speakText(msg);
                 return;
             }
             confirmDispenseBtn.disabled = true;
-            confirmDispenseBtn.textContent = 'STARTING...';
+            confirmDispenseBtn.textContent = t('startingBtn');
             startDispensing(currentBeneficiary.beneficiary_id, qty);
         });
     }
 
     if (detailsCancelBtn) {
         detailsCancelBtn.addEventListener('click', () => {
-            showScreen(verifyScreen);
+            showScreen(verifyScreen, 'verification');
+            speakText(getScreenVoiceCommand('verification'));
         });
     }
 
@@ -488,6 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if(!res.ok) throw new Error(data.detail);
 
             currentJobId = data.job_id;
+            lastDispenseTarget = Number(data.target_weight || 0);
             
             // Setup dispense screen
             dispUid.textContent = currentBeneficiary.beneficiary_id;
@@ -499,15 +879,16 @@ document.addEventListener('DOMContentLoaded', () => {
             dispPercentage.textContent = '0%';
 
             connectWebSocket();
-            showScreen(dispenseScreen);
+            showScreen(dispenseScreen, 'dispensing');
+            speakText(getScreenVoiceCommand('dispensing'));
 
         } catch(err) {
             if (confirmDispenseBtn) {
                 confirmDispenseBtn.disabled = false;
-                confirmDispenseBtn.textContent = 'CONFIRM';
+                confirmDispenseBtn.textContent = t('confirmBtn');
             }
             alert("Error starting dispense: " + err.message);
-            showScreen(verifyScreen);
+            showScreen(verifyScreen, 'verification');
         }
     }
 
@@ -534,6 +915,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showCompletionScreen(payload) {
+        lastCompletionPayload = payload;
         compTarget.textContent = payload.targetWeight.toFixed(2) + ' KG';
         compActual.textContent = payload.currentWeight.toFixed(2) + ' KG';
         if (compRemaining && currentBeneficiary) {
@@ -544,7 +926,8 @@ document.addEventListener('DOMContentLoaded', () => {
         compUid.textContent = payload.beneficiaryId;
         compDatetime.textContent = new Date().toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase();
 
-        showScreen(completeScreen);
+        showScreen(completeScreen, 'completion');
+        speakText(getScreenVoiceCommand('completion'));
         if(ws) ws.close();
     }
 
@@ -557,6 +940,10 @@ document.addEventListener('DOMContentLoaded', () => {
         errorMsg.classList.add('hidden');
         currentBeneficiary = null;
         currentJobId = null;
-        showScreen(verifyScreen);
+        lastMatchedMember = null;
+        lastDispenseTarget = null;
+        lastCompletionPayload = null;
+        showScreen(verifyScreen, 'verification');
+        speakText(getScreenVoiceCommand('verification'));
     });
 });
