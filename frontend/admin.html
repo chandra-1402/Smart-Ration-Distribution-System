@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261206_v6">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v7">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -32,114 +32,166 @@
 
     <!-- Main Admin Layout -->
     <div id="admin-layout" class="admin-layout hidden">
-        <aside class="sidebar">
-            <div class="sidebar-header">
-                <h1>PMGKAY <br><span>Central Dashboard</span></h1>
-                <p>Govt. of India</p>
+        <!-- Sticky Command Header (White • Green • Yellow + Three-Line Menu) -->
+        <header class="gov-topbar">
+            <div class="topbar-left">
+                <button type="button" id="menu-toggle-btn" class="hamburger-btn" aria-label="Open Navigation Menu" title="Open Menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                    <span>Menu</span>
+                </button>
+                <div class="brand-mark">
+                    <span class="brand-pill">PMGKAY</span>
+                    <div>
+                        <div class="brand-title">RationSetu Gov Command</div>
+                        <div class="brand-sub">Dept. of Food &amp; Civil Supplies</div>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="topbar-priority-pills" aria-label="Primary Officer Views">
+                <button type="button" data-target="dashboard" class="topbar-pill active">Overview</button>
+                <button type="button" data-target="dealers" class="topbar-pill">Dealers &amp; Supply</button>
+                <button type="button" data-target="stock" class="topbar-pill">Machines &amp; Stock</button>
+                <button type="button" data-target="beneficiaries" class="topbar-pill">Beneficiaries</button>
+            </nav>
+
+            <div class="topbar-right">
+                <button type="button" id="topbar-supply-btn" class="primary-btn small-btn yellow-btn">🚚 Supply Grain</button>
+                <span id="topbar-machine-pill" class="chip-pill">OFFLINE</span>
+                <button type="button" id="topbar-logout-btn" class="primary-btn small-btn outline-green-btn" style="color:#dc2626 !important; border-color:#fca5a5 !important;">Logout</button>
+            </div>
+        </header>
+
+        <!-- Three-Line Slide-Out Navigation Drawer -->
+        <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+        <aside id="nav-drawer" class="nav-drawer">
+            <div class="drawer-header">
+                <h1>RationSetu <span>Government Command Menu</span></h1>
+                <button type="button" id="drawer-close-btn" class="drawer-close-btn" title="Close Menu">&times;</button>
             </div>
             <nav class="sidebar-nav">
-                <a href="#" data-target="dashboard" class="nav-item active">Dashboard</a>
-                <a href="#" data-target="beneficiaries" class="nav-item">Beneficiaries</a>
-                <a href="#" data-target="dealers" class="nav-item">Dealers</a>
-                <a href="#" data-target="notices" class="nav-item">Bulk Quota &amp; Notices</a>
-                <a href="#" data-target="stock" class="nav-item">Stock &amp; Hopper Audit</a>
-                <a href="#" data-target="transactions" class="nav-item">Transactions</a>
-                <a href="#" data-target="security" class="nav-item">Security &amp; Audit</a>
-                <a href="#" data-target="reports" class="nav-item">Reports</a>
-                <a href="#" data-target="machine" class="nav-item">Machine Control</a>
-                <a href="#" data-target="diagnostics" class="nav-item">Diagnostics</a>
-                <a href="/portal" target="_blank" class="nav-item" style="color: #93c5fd;">Citizen Portal ↗</a>
-                <a href="#" id="logout-btn" class="nav-item logout">Logout</a>
+                <div class="drawer-group-label">Priority 1 • Dealers &amp; Supply</div>
+                <a href="#" data-target="dashboard" class="nav-item active">📊 Command Overview</a>
+                <a href="#" data-target="dealers" class="nav-item">🏪 Dealers &amp; Supply</a>
+                <a href="#" data-target="stock" class="nav-item">⚖️ Machines &amp; Hopper Audit</a>
+
+                <div class="drawer-group-label">Priority 2 • Citizens &amp; Ration</div>
+                <a href="#" data-target="beneficiaries" class="nav-item">👥 Beneficiaries</a>
+                <a href="#" data-target="transactions" class="nav-item">🧾 Transactions</a>
+                <a href="#" data-target="notices" class="nav-item">📢 Notices &amp; Bulk Quota</a>
+
+                <div class="drawer-group-label">Priority 3 • Audit &amp; Hardware</div>
+                <a href="#" data-target="security" class="nav-item">🛡️ Security &amp; Biometrics</a>
+                <a href="#" data-target="reports" class="nav-item">📈 Reports</a>
+                <a href="#" data-target="machine" class="nav-item">⚙️ Machine Control</a>
+                <a href="#" data-target="diagnostics" class="nav-item">🩺 Diagnostics</a>
+
+                <a href="/portal" target="_blank" class="nav-item" style="margin-top:8px; color: var(--primary);">🌐 Citizen Portal ↗</a>
+                <a href="#" id="logout-btn" class="nav-item logout">🚪 Logout</a>
             </nav>
         </aside>
 
         <main class="main-content">
-            <!-- Dashboard View -->
+            <!-- Priority 1: Executive Government Overview -->
             <div id="view-dashboard" class="view active">
                 <div class="header-row">
-                    <h2>Government Command Dashboard</h2>
+                    <div>
+                        <h2>Government Command Overview</h2>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 3px;">Priority view of FPS Dealers, Machine Hopper Stock, Grain Supply &amp; Distribution</p>
+                    </div>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button type="button" id="dash-quick-dealers-btn" class="primary-btn small-btn"
-                            style="background: #1d4ed8;">🏪 Manage Dealers</button>
-                        <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn"
-                            style="background: var(--saffron);">📢 Grant Bonus / Quota</button>
+                        <button type="button" id="dash-add-dealer-btn" class="primary-btn small-btn">+ Add Dealer</button>
+                        <button type="button" id="dash-supply-btn" class="primary-btn small-btn yellow-btn">🚚 Supply Grain</button>
+                        <button type="button" id="dash-quick-bonus-btn" class="primary-btn small-btn outline-green-btn">📢 Grant Quota / Notice</button>
                     </div>
                 </div>
 
-                <div class="stats-grid">
+                <!-- Balanced 4-Card Executive Strip (Green & Yellow Highlights) -->
+                <div class="stats-grid four-col">
                     <div class="stat-card">
-                        <h3>TOTAL BENEFICIARIES</h3>
-                        <div class="stat-value" id="stat-beneficiaries">-</div>
+                        <h3>REGISTERED DEALERS</h3>
+                        <div class="stat-value" id="dash-dealers-count">-</div>
+                        <div class="stat-sub">Shop Reserve Left: <strong id="dash-dealer-reserve" style="color:var(--primary-dark);">0.00 KG</strong></div>
                     </div>
-                    <div class="stat-card">
-                        <h3>TODAY'S TRANSACTIONS</h3>
-                        <div class="stat-value" id="stat-transactions">-</div>
-                    </div>
-                    <div class="stat-card">
-                        <h3>RATION DISPENSED</h3>
-                        <div class="stat-value" id="stat-dispensed">- KG</div>
+                    <div class="stat-card accent-yellow">
+                        <h3>GOVT SUPPLIED TO DEALERS</h3>
+                        <div class="stat-value" id="dash-govt-supplied">- KG</div>
+                        <div class="stat-sub">Hopper Filled: <strong id="dash-dealer-filled">0.00 KG</strong></div>
                     </div>
                     <div class="stat-card">
                         <h3>RATION STOCK LEFT</h3>
                         <div class="stat-value" id="stat-stock">- KG</div>
+                        <div class="stat-sub">Machine Status: <strong id="stat-machine" class="status-online">-</strong></div>
                     </div>
-                    <div class="stat-card">
-                        <h3>BIOMETRIC ALERTS</h3>
-                        <div class="stat-value" id="stat-alerts" style="color: var(--error);">0</div>
-                    </div>
-                    <div class="stat-card">
-                        <h3>MACHINE STATUS</h3>
-                        <div class="stat-value status-online" id="stat-machine">-</div>
+                    <div class="stat-card accent-yellow">
+                        <h3>RATION DISPENSED</h3>
+                        <div class="stat-value" id="stat-dispensed">- KG</div>
+                        <div class="stat-sub">Txns Today: <strong id="stat-transactions">0</strong> • Citizens: <strong id="stat-beneficiaries">-</strong> • Alerts: <strong id="stat-alerts" style="color:var(--error);">0</strong></div>
                     </div>
                 </div>
 
-                <!-- Analytics Row -->
+                <!-- Priority Watchlists Row -->
                 <div class="analytics-grid">
+                    <!-- Left: Priority Dealers & Low-Reserve Watchlist -->
                     <div class="analytics-card">
                         <div class="analytics-head">
-                            <h3>Collection Status Breakdown</h3>
-                            <span id="ana-total-pool" class="chip-pill">Total Pool: 0 KG</span>
+                            <h3>🏪 Dealers Stock Watchlist</h3>
+                            <button type="button" id="dash-quick-dealers-btn" class="tbl-btn edit">Manage All Dealers →</button>
                         </div>
-                        <div class="stacked-bar-track">
-                            <div id="ana-bar-full" class="stacked-seg seg-green" style="width: 0%"></div>
-                            <div id="ana-bar-partial" class="stacked-seg seg-blue" style="width: 0%"></div>
-                            <div id="ana-bar-none" class="stacked-seg seg-amber" style="width: 0%"></div>
-                        </div>
-                        <div class="analytics-legend">
-                            <span><i class="dot-ind seg-green"></i> Fully Collected: <strong
-                                    id="ana-cnt-full">0</strong></span>
-                            <span><i class="dot-ind seg-blue"></i> Partially Taken: <strong
-                                    id="ana-cnt-partial">0</strong></span>
-                            <span><i class="dot-ind seg-amber"></i> Not Taken Yet: <strong
-                                    id="ana-cnt-none">0</strong></span>
+                        <div class="table-container" style="box-shadow:none;">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Shop / Machine</th>
+                                        <th>Dealer</th>
+                                        <th>Supplied</th>
+                                        <th>Reserve</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dash-dealers-watchlist"></tbody>
+                            </table>
                         </div>
                     </div>
 
+                    <!-- Right: Supply Chain Match & Citizen Quota Progress -->
                     <div class="analytics-card">
                         <div class="analytics-head">
-                            <h3>Quota Pool &amp; Card Categories</h3>
+                            <h3>⚖️ Supply Audit &amp; Citizen Quota</h3>
+                            <span id="dash-reconcile-pill" class="chip-pill">Checking...</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:8px;">
+                            <span>Collection Breakdown (<strong id="ana-total-pool">Total Pool: 0 KG</strong>)</span>
                             <span id="ana-bonus-pill" class="chip-pill bonus">Bonus Granted: 0 KG</span>
+                        </div>
+                        <div class="stacked-bar-track">
+                            <div id="ana-bar-full" class="stacked-seg seg-green" style="width: 0%"></div>
+                            <div id="ana-bar-partial" class="stacked-seg" style="background:#eab308; width: 0%"></div>
+                            <div id="ana-bar-none" class="stacked-seg" style="background:#cbd5e1; width: 0%"></div>
+                        </div>
+                        <div class="analytics-legend" style="margin-bottom:14px;">
+                            <span><i class="dot-ind seg-green"></i> Collected: <strong id="ana-cnt-full">0</strong></span>
+                            <span><i class="dot-ind" style="background:#eab308;"></i> Partial: <strong id="ana-cnt-partial">0</strong></span>
+                            <span><i class="dot-ind" style="background:#cbd5e1;"></i> Pending: <strong id="ana-cnt-none">0</strong></span>
                         </div>
                         <div class="mini-bars">
                             <div class="mini-bar-row">
                                 <span>Collected</span>
-                                <div class="mini-track">
-                                    <div id="ana-fill-collected" class="mini-fill seg-green" style="width: 0%"></div>
-                                </div>
+                                <div class="mini-track"><div id="ana-fill-collected" class="mini-fill seg-green" style="width: 0%"></div></div>
                                 <strong id="ana-val-collected">0.00 KG</strong>
                             </div>
                             <div class="mini-bar-row">
                                 <span>Remaining</span>
-                                <div class="mini-track">
-                                    <div id="ana-fill-remaining" class="mini-fill seg-blue" style="width: 0%"></div>
-                                </div>
+                                <div class="mini-track"><div id="ana-fill-remaining" class="mini-fill" style="background:#eab308; width: 0%"></div></div>
                                 <strong id="ana-val-remaining">0.00 KG</strong>
                             </div>
                             <div class="mini-bar-row">
                                 <span>Carry-Over</span>
-                                <div class="mini-track">
-                                    <div id="ana-fill-carry" class="mini-fill seg-amber" style="width: 0%"></div>
-                                </div>
+                                <div class="mini-track"><div id="ana-fill-carry" class="mini-fill" style="background:#94a3b8; width: 0%"></div></div>
                                 <strong id="ana-val-carry">0.00 KG</strong>
                             </div>
                         </div>
@@ -148,7 +200,10 @@
                 </div>
 
                 <div class="recent-transactions mt-4">
-                    <h3>Recent Transactions</h3>
+                    <div class="analytics-head" style="margin-bottom:10px;">
+                        <h3>Recent Transactions</h3>
+                        <button type="button" id="dash-view-txns-btn" class="tbl-btn edit">View All Transactions →</button>
+                    </div>
                     <div class="table-container">
                         <table class="data-table">
                             <thead>
@@ -174,10 +229,8 @@
                 <div class="header-row">
                     <h2>Beneficiaries &amp; Households</h2>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button id="open-bulk-from-ben-btn" class="primary-btn small-btn"
-                            style="background-color: #2563eb;">📢 Grant Bonus / Update All</button>
-                        <button id="rollover-month-btn" class="primary-btn small-btn"
-                            style="background-color: var(--saffron);">↻ Next Month Rollover</button>
+                        <button id="open-bulk-from-ben-btn" class="primary-btn small-btn yellow-btn">📢 Grant Bonus / Update All</button>
+                        <button id="rollover-month-btn" class="primary-btn small-btn outline-green-btn">↻ Next Month Rollover</button>
                         <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
                     </div>
                 </div>
@@ -348,19 +401,42 @@
                 </div>
             </div>
 
-            <!-- Manage Dealers View (Ultra-Simple Table + Modals) -->
+            <!-- Manage Dealers View (Scalable Filterable Table + Modals) -->
             <div id="view-dealers" class="view">
                 <div class="header-row">
-                    <h2>Dealers</h2>
-                    <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn" style="background: #1d4ed8;">+ Add Dealer</button>
+                    <div>
+                        <h2>Dealers &amp; Machine Network</h2>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 3px;" id="dealer-count-pill">Manage FPS shops, assign vending machines, and track grain supplies</p>
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" id="dealers-supply-btn" class="primary-btn small-btn yellow-btn">🚚 Supply Grain</button>
+                        <button type="button" id="open-add-dealer-btn" class="primary-btn small-btn">+ Add Dealer</button>
+                    </div>
+                </div>
+
+                <!-- Search & Filter Toolbar for Large Dealer Scale -->
+                <div class="filter-toolbar" style="grid-template-columns: 2fr 1fr 1fr;">
+                    <input type="text" id="dealer-search-input" class="filter-search"
+                        placeholder="Search by Shop ID, Dealer Name, Machine ID, Phone, or Ward...">
+                    <select id="dealer-filter-status" class="filter-select">
+                        <option value="ALL">All Account Status</option>
+                        <option value="Active">Active Only</option>
+                        <option value="Suspended">Suspended Only</option>
+                    </select>
+                    <select id="dealer-filter-stock" class="filter-select">
+                        <option value="ALL">All Reserve Levels</option>
+                        <option value="LOW">Low Reserve (≤ 10 KG)</option>
+                        <option value="EMPTY">Empty Reserve (0 KG)</option>
+                        <option value="STOCKED">Stocked (&gt; 10 KG)</option>
+                    </select>
                 </div>
 
                 <div class="table-container">
                     <table class="data-table">
                         <thead>
                             <tr>
-                                <th>Shop ID</th>
-                                <th>Dealer</th>
+                                <th>Shop &amp; Machine</th>
+                                <th>Dealer &amp; Contact</th>
                                 <th>Govt Supplied</th>
                                 <th>Filled in Hopper</th>
                                 <th>Reserve Left</th>
@@ -380,7 +456,7 @@
                         <h2>Supply Chain Reconciliation &amp; Hopper Audit</h2>
                         <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="stock-dealer-custodian">Active Machine Custodian: Vikram Singh (FPS-JH-01)</p>
                     </div>
-                    <button type="button" id="open-dealers-from-stock-btn" class="primary-btn small-btn" style="background: #1d4ed8;">🏪 Manage Dealers</button>
+                    <button type="button" id="open-dealers-from-stock-btn" class="primary-btn small-btn">🏪 Manage Dealers</button>
                 </div>
 
                 <!-- 3-Way Supply Chain Match Banner -->
@@ -613,10 +689,8 @@
                     </div>
 
                     <div class="machine-controls-bar">
-                        <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn"
-                            style="background: #2563eb;">⚙️ Switch to Simulation Mode</button>
-                        <button type="button" id="mach-abort-btn" class="primary-btn small-btn"
-                            style="background: #ea580c;">🛑 Emergency Stop Dispense</button>
+                        <button type="button" id="mach-mode-toggle-btn" class="primary-btn small-btn">⚙️ Switch to Simulation Mode</button>
+                        <button type="button" id="mach-abort-btn" class="primary-btn small-btn yellow-btn">🛑 Emergency Stop Dispense</button>
                     </div>
 
                     <div class="components-grid">
@@ -1110,7 +1184,10 @@
             </div>
             <div class="modal-body">
                 <div class="form-section">
-                    <input type="hidden" id="smod-shop-id">
+                    <div class="input-group" style="margin-bottom: 12px;">
+                        <label for="smod-dealer-select">Select Target Dealer <span class="req">*</span></label>
+                        <select id="smod-dealer-select"></select>
+                    </div>
                     <div class="input-group" style="margin-bottom: 12px;">
                         <label for="smod-kg-input">Quantity to Supply (KG) <span class="req">*</span></label>
                         <input type="number" id="smod-kg-input" min="1" step="1" value="100">
@@ -1135,7 +1212,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261206_v9"></script>
+        <script src="/static/admin.js?v=20261206_v10"></script>
 </body>
 
 </html>

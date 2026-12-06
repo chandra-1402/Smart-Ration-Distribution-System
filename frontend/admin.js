@@ -9,24 +9,48 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginBtn = document.getElementById('login-btn');
     const loginError = document.getElementById('login-error');
 
-    // Navigation
+    // Navigation & Three-Line Menu Drawer
     const navItems = document.querySelectorAll('.nav-item[data-target]');
+    const topbarPills = document.querySelectorAll('.topbar-pill[data-target]');
     const views = document.querySelectorAll('.view');
     const logoutBtn = document.getElementById('logout-btn');
+    const topbarLogoutBtn = document.getElementById('topbar-logout-btn');
+    const menuToggleBtn = document.getElementById('menu-toggle-btn');
+    const drawerCloseBtn = document.getElementById('drawer-close-btn');
+    const navDrawer = document.getElementById('nav-drawer');
+    const drawerBackdrop = document.getElementById('drawer-backdrop');
 
     let adminToken = null;
     let editModeId = null;
     let allBeneficiariesCache = [];
+    let allDealersCache = [];
     let modalMembersList = [];
     let currentMachineState = { is_locked: false, hardware_mode: true };
+
+    function setDrawerOpen(open) {
+        if (!navDrawer || !drawerBackdrop) return;
+        navDrawer.classList.toggle('open', open);
+        drawerBackdrop.classList.toggle('hidden', !open);
+    }
+
+    if (menuToggleBtn) menuToggleBtn.addEventListener('click', () => setDrawerOpen(!navDrawer.classList.contains('open')));
+    if (drawerCloseBtn) drawerCloseBtn.addEventListener('click', () => setDrawerOpen(false));
+    if (drawerBackdrop) drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && navDrawer && navDrawer.classList.contains('open')) setDrawerOpen(false);
+    });
 
     function switchAdminView(target) {
         navItems.forEach(nav => {
             nav.classList.toggle('active', nav.getAttribute('data-target') === target);
         });
+        topbarPills.forEach(pill => {
+            pill.classList.toggle('active', pill.getAttribute('data-target') === target);
+        });
         views.forEach(v => v.classList.remove('active'));
         const el = document.getElementById(`view-${target}`);
         if (el) el.classList.add('active');
+        setDrawerOpen(false);
 
         if(target === 'dashboard') loadDashboard();
         if(target === 'beneficiaries') loadBeneficiaries();
@@ -68,13 +92,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Navigation Logic
+    // Navigation Logic (Drawer + Top Bar Priority Pills)
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
-            const target = item.getAttribute('data-target');
-            switchAdminView(target);
+            switchAdminView(item.getAttribute('data-target'));
         });
+    });
+    topbarPills.forEach(pill => {
+        pill.addEventListener('click', () => switchAdminView(pill.getAttribute('data-target')));
     });
 
     const dashQuickBonusBtn = document.getElementById('dash-quick-bonus-btn');
@@ -83,21 +109,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const dashQuickDealersBtn = document.getElementById('dash-quick-dealers-btn');
     if (dashQuickDealersBtn) dashQuickDealersBtn.addEventListener('click', () => switchAdminView('dealers'));
 
+    const dashViewTxnsBtn = document.getElementById('dash-view-txns-btn');
+    if (dashViewTxnsBtn) dashViewTxnsBtn.addEventListener('click', () => switchAdminView('transactions'));
+
     const openDealersFromStockBtn = document.getElementById('open-dealers-from-stock-btn');
     if (openDealersFromStockBtn) openDealersFromStockBtn.addEventListener('click', () => switchAdminView('dealers'));
 
     const openBulkFromBenBtn = document.getElementById('open-bulk-from-ben-btn');
     if (openBulkFromBenBtn) openBulkFromBenBtn.addEventListener('click', () => switchAdminView('notices'));
 
-    logoutBtn.addEventListener('click', (e) => {
-        e.preventDefault();
+    function performLogout(e) {
+        if (e) e.preventDefault();
+        setDrawerOpen(false);
         adminToken = null;
         adminLayout.classList.remove('active');
         adminLayout.classList.add('hidden');
         loginScreen.classList.add('active');
         loginEmail.value = '';
         loginPass.value = '';
-    });
+    }
+    if (logoutBtn) logoutBtn.addEventListener('click', performLogout);
+    if (topbarLogoutBtn) topbarLogoutBtn.addEventListener('click', performLogout);
 
     // Data Loaders
     async function loadReports() {
@@ -114,9 +146,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     async function loadDashboard() {
         try {
-            const res = await fetch(`/api/dashboard/stats?t=${Date.now()}`, { cache: 'no-store' });
-            const data = await res.json();
-            
+            const [statsRes, stockRes, txRes] = await Promise.all([
+                fetch(`/api/dashboard/stats?t=${Date.now()}`, { cache: 'no-store' }),
+                fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' }),
+                fetch(`/api/transactions?t=${Date.now()}`, { cache: 'no-store' })
+            ]);
+            const data = await statsRes.json();
+            const stockData = await stockRes.json();
+            const txData = await txRes.json();
+
+            allDealersCache = stockData.dealers || [];
+
             document.getElementById('stat-beneficiaries').textContent = data.total_beneficiaries;
             document.getElementById('stat-transactions').textContent = data.today_transactions;
             document.getElementById('stat-dispensed').textContent = data.ration_dispensed.toFixed(2) + ' KG';
@@ -124,17 +164,88 @@ document.addEventListener('DOMContentLoaded', () => {
             const stockEl = document.getElementById('stat-stock');
             if (stockEl) {
                 stockEl.textContent = (data.hopper_stock_kg ?? 0).toFixed(2) + ' KG';
-                stockEl.style.color = data.is_low_stock ? 'var(--error)' : 'var(--primary)';
+                stockEl.style.color = data.is_low_stock ? 'var(--error)' : 'var(--primary-dark)';
             }
 
             const alertsEl = document.getElementById('stat-alerts');
             if (alertsEl) alertsEl.textContent = data.mismatch_alerts ?? 0;
 
             const statusEl = document.getElementById('stat-machine');
-            statusEl.textContent = data.machine_status;
-            statusEl.style.color = (data.machine_status === 'OFFLINE' || data.machine_status === 'LOCKED')
-                ? 'var(--error)'
-                : 'var(--success)';
+            if (statusEl) {
+                statusEl.textContent = data.machine_status;
+                statusEl.style.color = (data.machine_status === 'OFFLINE' || data.machine_status === 'LOCKED')
+                    ? 'var(--error)'
+                    : 'var(--success)';
+            }
+
+            const topPill = document.getElementById('topbar-machine-pill');
+            if (topPill) {
+                topPill.textContent = `Machine: ${data.machine_status}`;
+                if (data.machine_status === 'ONLINE') {
+                    topPill.style.background = '#dcfce7';
+                    topPill.style.color = '#15803d';
+                } else {
+                    topPill.style.background = '#fee2e2';
+                    topPill.style.color = '#dc2626';
+                }
+            }
+
+            // Priority Dealer & Govt Supply Executive Metrics
+            const activeDealersCount = allDealersCache.filter(d => (d.status || 'Active') === 'Active').length;
+            const totalSupplied = allDealersCache.reduce((s, x) => s + (x.supplied_kg || 0), 0);
+            const totalFilled = allDealersCache.reduce((s, x) => s + (x.filled_kg || 0), 0);
+            const totalReserve = allDealersCache.reduce((s, x) => s + (x.reserve_kg || 0), 0);
+
+            const dcEl = document.getElementById('dash-dealers-count');
+            const drEl = document.getElementById('dash-dealer-reserve');
+            const gsEl = document.getElementById('dash-govt-supplied');
+            const dfEl = document.getElementById('dash-dealer-filled');
+            if (dcEl) dcEl.textContent = `${activeDealersCount} / ${allDealersCache.length}`;
+            if (drEl) drEl.textContent = `${totalReserve.toFixed(2)} KG`;
+            if (gsEl) gsEl.textContent = `${totalSupplied.toFixed(2)} KG`;
+            if (dfEl) dfEl.textContent = `${totalFilled.toFixed(2)} KG`;
+
+            const recPill = document.getElementById('dash-reconcile-pill');
+            if (recPill) {
+                if (stockData.reconciled) {
+                    recPill.textContent = '✅ 100% Reconciled';
+                    recPill.style.background = '#dcfce7';
+                    recPill.style.color = '#15803d';
+                } else {
+                    recPill.textContent = `⚠️ Variance: ${Number(stockData.variance_kg || 0).toFixed(2)} KG`;
+                    recPill.style.background = '#fee2e2';
+                    recPill.style.color = '#dc2626';
+                }
+            }
+
+            // Render Top Priority Watchlist (lowest reserve first so Govt Officer catches shortages immediately)
+            const watchTbody = document.getElementById('dash-dealers-watchlist');
+            if (watchTbody) {
+                watchTbody.innerHTML = '';
+                const sorted = [...allDealersCache].sort((a, b) => (a.reserve_kg || 0) - (b.reserve_kg || 0)).slice(0, 6);
+                if (sorted.length === 0) {
+                    watchTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No dealers registered yet.</td></tr>`;
+                } else {
+                    sorted.forEach(dl => {
+                        const tr = document.createElement('tr');
+                        const lowColor = (dl.reserve_kg || 0) <= 10 ? '#dc2626' : '#15803d';
+                        tr.innerHTML = `
+                            <td><strong>${dl.shop_id}</strong><div style="font-size:11px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div></td>
+                            <td><strong>${dl.name}</strong></td>
+                            <td>${dl.supplied_kg.toFixed(1)} KG</td>
+                            <td style="font-weight:700; color:${lowColor};">${dl.reserve_kg.toFixed(1)} KG</td>
+                            <td><button type="button" class="tbl-btn supply dash-watch-supply" data-id="${dl.id}">+ Supply</button></td>
+                        `;
+                        watchTbody.appendChild(tr);
+                    });
+                    watchTbody.querySelectorAll('.dash-watch-supply').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const target = allDealersCache.find(x => String(x.id) === btn.getAttribute('data-id'));
+                            openSupplyModal(target || null);
+                        });
+                    });
+                }
+            }
 
             currentMachineState.hardware_mode = !!data.hardware_mode;
 
@@ -166,9 +277,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 ).join('') || '<span style="font-size:12px; color:var(--text-muted);">No beneficiaries</span>';
             }
 
-            // Load recent transactions (limiting to 5 for dashboard)
-            const txRes = await fetch('/api/transactions');
-            const txData = await txRes.json();
             renderTransactionsTable(txData.slice(0, 5), 'dashboard-recent-txns');
         } catch(e) { console.error('Dashboard Error', e); }
     }
@@ -542,6 +650,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const openAddDealerBtn = document.getElementById('open-add-dealer-btn');
     if (openAddDealerBtn) openAddDealerBtn.addEventListener('click', () => openDealerModal(null));
+    const dashAddDealerBtn = document.getElementById('dash-add-dealer-btn');
+    if (dashAddDealerBtn) dashAddDealerBtn.addEventListener('click', () => openDealerModal(null));
+
+    const topbarSupplyBtn = document.getElementById('topbar-supply-btn');
+    if (topbarSupplyBtn) topbarSupplyBtn.addEventListener('click', () => openSupplyModal(null));
+    const dashSupplyBtn = document.getElementById('dash-supply-btn');
+    if (dashSupplyBtn) dashSupplyBtn.addEventListener('click', () => openSupplyModal(null));
+    const dealersSupplyBtn = document.getElementById('dealers-supply-btn');
+    if (dealersSupplyBtn) dealersSupplyBtn.addEventListener('click', () => openSupplyModal(null));
     const dmodClose = document.getElementById('dmod-close');
     if (dmodClose) dmodClose.addEventListener('click', closeDealerModal);
     const dmodCancel = document.getElementById('dmod-cancel');
@@ -583,12 +700,42 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function openSupplyModal(dealer) {
+    function updateSupplySubtitle() {
+        const sel = document.getElementById('smod-dealer-select');
+        const sub = document.getElementById('smod-subtitle');
+        if (!sel || !sub) return;
+        const found = allDealersCache.find(d => d.shop_id === sel.value);
+        sub.textContent = found
+            ? `${found.shop_id} (${found.machine_id || 'ESP32_01'}) • Current Reserve: ${found.reserve_kg.toFixed(2)} KG`
+            : 'Allocate FCI grain to dealer reserve.';
+    }
+
+    async function openSupplyModal(dealer = null) {
         const overlay = document.getElementById('supply-modal-overlay');
-        if (!overlay || !dealer) return;
-        document.getElementById('smod-title').textContent = `Supply Grain to ${dealer.name}`;
-        document.getElementById('smod-subtitle').textContent = `${dealer.shop_id} • Current Reserve: ${dealer.reserve_kg.toFixed(2)} KG`;
-        document.getElementById('smod-shop-id').value = dealer.shop_id;
+        if (!overlay) return;
+        if (!allDealersCache || allDealersCache.length === 0) {
+            try {
+                const res = await fetch(`/api/admin/stock?t=${Date.now()}`, { cache: 'no-store' });
+                const d = await res.json();
+                allDealersCache = d.dealers || [];
+            } catch (e) {}
+        }
+        const sel = document.getElementById('smod-dealer-select');
+        if (sel) {
+            sel.innerHTML = '';
+            allDealersCache.forEach(dl => {
+                const opt = document.createElement('option');
+                opt.value = dl.shop_id;
+                opt.textContent = `${dl.shop_id} — ${dl.name} (Reserve: ${dl.reserve_kg.toFixed(2)} KG)`;
+                sel.appendChild(opt);
+            });
+            if (dealer && dealer.shop_id) {
+                sel.value = dealer.shop_id;
+            }
+            sel.onchange = updateSupplySubtitle;
+        }
+        document.getElementById('smod-title').textContent = dealer ? `Supply Grain to ${dealer.name}` : 'Supply Government Grain';
+        updateSupplySubtitle();
         document.getElementById('smod-kg-input').value = '100';
         overlay.classList.remove('hidden');
         document.getElementById('smod-kg-input').focus();
@@ -606,10 +753,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const smodSave = document.getElementById('smod-save');
     if (smodSave) {
         smodSave.addEventListener('click', async () => {
-            const dealer_shop_id = document.getElementById('smod-shop-id').value.trim();
+            const dealer_shop_id = document.getElementById('smod-dealer-select')?.value?.trim() || '';
             const issued_kg = parseFloat(document.getElementById('smod-kg-input').value);
             const challan_no = document.getElementById('smod-challan-input').value.trim();
             const notes = document.getElementById('smod-note-input').value.trim();
+            if (!dealer_shop_id) { alert('Please select a target dealer.'); return; }
             if (isNaN(issued_kg) || issued_kg <= 0) { alert('Enter valid KG > 0'); return; }
             const res = await fetch('/api/admin/stock/issue-to-dealer', {
                 method: 'POST',
@@ -623,6 +771,98 @@ document.addEventListener('DOMContentLoaded', () => {
             loadDashboard();
         });
     }
+
+    function renderDealersTable() {
+        const dealersTbody = document.getElementById('dealers-ledger-list');
+        if (!dealersTbody) return;
+
+        const searchVal = (document.getElementById('dealer-search-input')?.value || '').trim().toLowerCase();
+        const statusFilter = document.getElementById('dealer-filter-status')?.value || 'ALL';
+        const stockFilter = document.getElementById('dealer-filter-stock')?.value || 'ALL';
+
+        const filtered = allDealersCache.filter(dl => {
+            if (statusFilter !== 'ALL' && (dl.status || 'Active') !== statusFilter) return false;
+            const resKg = Number(dl.reserve_kg || 0);
+            if (stockFilter === 'LOW' && resKg > 10) return false;
+            if (stockFilter === 'EMPTY' && resKg > 0.001) return false;
+            if (stockFilter === 'STOCKED' && resKg <= 10) return false;
+            if (searchVal) {
+                const hay = `${dl.shop_id} ${dl.name} ${dl.email} ${dl.phone || ''} ${dl.address || ''} ${dl.machine_id || ''}`.toLowerCase();
+                if (!hay.includes(searchVal)) return false;
+            }
+            return true;
+        });
+
+        const countPill = document.getElementById('dealer-count-pill');
+        if (countPill) {
+            const totalSup = filtered.reduce((s, x) => s + (x.supplied_kg || 0), 0).toFixed(1);
+            const totalRes = filtered.reduce((s, x) => s + (x.reserve_kg || 0), 0).toFixed(1);
+            countPill.textContent = `Showing ${filtered.length} of ${allDealersCache.length} Dealers • Govt Supplied: ${totalSup} KG • Reserve Left: ${totalRes} KG`;
+        }
+
+        dealersTbody.innerHTML = '';
+        if (filtered.length === 0) {
+            dealersTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 26px; color:var(--text-muted);">No matching dealers found.</td></tr>`;
+            return;
+        }
+
+        filtered.forEach(dl => {
+            const tr = document.createElement('tr');
+            const isAct = (dl.status || 'Active') === 'Active';
+            const stStyle = isAct ? '' : 'background:#fee2e2; color:#dc2626; border-color:#fca5a5;';
+            tr.innerHTML = `
+                <td>
+                    <strong>${dl.shop_id}</strong>
+                    <div style="font-size:11.5px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div>
+                </td>
+                <td>
+                    <strong>${dl.name}</strong>
+                    <div style="font-size:11.5px; color:var(--text-muted);">${dl.phone || dl.email}${dl.address ? ' • ' + dl.address : ''}</div>
+                </td>
+                <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
+                <td style="color:#a16207; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
+                <td style="color:#15803d; font-weight:700;">${dl.reserve_kg.toFixed(2)} KG</td>
+                <td><span class="card-tier-badge ${isAct ? 'tier-BPL' : 'tier-AAY'}" style="${stStyle}">${dl.status}</span></td>
+                <td>
+                    <div class="row-actions">
+                        <button type="button" class="tbl-btn supply quick-supply-btn" data-id="${dl.id}">+ Supply</button>
+                        <button type="button" class="tbl-btn edit edit-dealer-btn" data-id="${dl.id}">Edit</button>
+                        <button type="button" class="tbl-btn del del-dealer-btn" data-id="${dl.id}" data-shop="${dl.shop_id}">Delete</button>
+                    </div>
+                </td>
+            `;
+            dealersTbody.appendChild(tr);
+        });
+
+        dealersTbody.querySelectorAll('.quick-supply-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = allDealersCache.find(x => String(x.id) === btn.getAttribute('data-id'));
+                if (target) openSupplyModal(target);
+            });
+        });
+        dealersTbody.querySelectorAll('.edit-dealer-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = allDealersCache.find(x => String(x.id) === btn.getAttribute('data-id'));
+                if (target) openDealerModal(target);
+            });
+        });
+        dealersTbody.querySelectorAll('.del-dealer-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const shop = btn.getAttribute('data-shop');
+                if (!confirm(`Delete Dealer ${shop}?`)) return;
+                const dRes = await fetch(`/api/admin/dealers/${btn.getAttribute('data-id')}`, { method: 'DELETE' });
+                const dData = await dRes.json();
+                if (!dRes.ok) { alert('Error: ' + (dData.detail || 'Delete failed')); return; }
+                loadStockView();
+                loadDashboard();
+            });
+        });
+    }
+
+    ['dealer-search-input', 'dealer-filter-status', 'dealer-filter-stock'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener(id === 'dealer-search-input' ? 'input' : 'change', renderDealersTable);
+    });
 
     async function loadStockView() {
         try {
@@ -686,66 +926,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 gauge.className = 'stacked-seg seg-green';
             }
 
-            const dealers = d.dealers || [];
-
-            const dealersTbody = document.getElementById('dealers-ledger-list');
-            if (dealersTbody) {
-                dealersTbody.innerHTML = '';
-                if (dealers.length === 0) {
-                    dealersTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">No dealers registered yet.</td></tr>`;
-                } else {
-                    dealers.forEach(dl => {
-                        const tr = document.createElement('tr');
-                        const stClass = dl.status === 'Active' ? 'tier-BPL' : 'tier-AAY';
-                        tr.innerHTML = `
-                            <td>
-                                <strong>${dl.shop_id}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.machine_id || 'ESP32_01'}</div>
-                            </td>
-                            <td>
-                                <strong>${dl.name}</strong>
-                                <div style="font-size:11.5px; color:var(--text-muted);">${dl.phone || dl.email}</div>
-                            </td>
-                            <td style="font-weight:700;">${dl.supplied_kg.toFixed(2)} KG</td>
-                            <td style="color:#ea580c; font-weight:700;">${dl.filled_kg.toFixed(2)} KG</td>
-                            <td style="color:#2563eb; font-weight:700;">${dl.reserve_kg.toFixed(2)} KG</td>
-                            <td><span class="card-tier-badge ${stClass}">${dl.status}</span></td>
-                            <td>
-                                <div class="row-actions">
-                                    <button type="button" class="tbl-btn supply quick-supply-btn" data-id="${dl.id}">+ Supply</button>
-                                    <button type="button" class="tbl-btn edit edit-dealer-btn" data-id="${dl.id}">Edit</button>
-                                    <button type="button" class="tbl-btn del del-dealer-btn" data-id="${dl.id}" data-shop="${dl.shop_id}">Delete</button>
-                                </div>
-                            </td>
-                        `;
-                        dealersTbody.appendChild(tr);
-                    });
-
-                    dealersTbody.querySelectorAll('.quick-supply-btn').forEach(btn => {
-                        btn.addEventListener('click', () => {
-                            const target = dealers.find(x => String(x.id) === btn.getAttribute('data-id'));
-                            if (target) openSupplyModal(target);
-                        });
-                    });
-                    dealersTbody.querySelectorAll('.edit-dealer-btn').forEach(btn => {
-                        btn.addEventListener('click', () => {
-                            const target = dealers.find(x => String(x.id) === btn.getAttribute('data-id'));
-                            if (target) openDealerModal(target);
-                        });
-                    });
-                    dealersTbody.querySelectorAll('.del-dealer-btn').forEach(btn => {
-                        btn.addEventListener('click', async () => {
-                            const shop = btn.getAttribute('data-shop');
-                            if (!confirm(`Delete Dealer ${shop}?`)) return;
-                            const dRes = await fetch(`/api/admin/dealers/${btn.getAttribute('data-id')}`, { method: 'DELETE' });
-                            const dData = await dRes.json();
-                            if (!dRes.ok) { alert('Error: ' + (dData.detail || 'Delete failed')); return; }
-                            loadStockView();
-                            loadDashboard();
-                        });
-                    });
-                }
-            }
+            allDealersCache = d.dealers || [];
+            renderDealersTable();
 
             // Government Supply Dispatch History Table (Govt -> Dealer)
             const issuesTbody = document.getElementById('govt-issues-list');
@@ -852,30 +1034,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         } catch(e) { console.error(e); }
-    }
-
-    const submitIssueBtn = document.getElementById('submit-issue-btn');
-    if (submitIssueBtn) {
-        submitIssueBtn.addEventListener('click', async () => {
-            const dealer_shop_id = document.getElementById('issue-dealer-select')?.value || '';
-            const issued_kg = parseFloat(document.getElementById('issue-kg-input').value);
-            const challan_no = document.getElementById('issue-challan-input').value.trim();
-            const notes = document.getElementById('issue-note-input').value.trim();
-            if (isNaN(issued_kg) || issued_kg <= 0) { alert('Enter valid KG > 0'); return; }
-            const res = await fetch('/api/admin/stock/issue-to-dealer', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ issued_kg, dealer_shop_id: dealer_shop_id || null, challan_no, notes })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                alert(data.message);
-                loadStockView();
-                loadDashboard();
-            } else {
-                alert('Error: ' + (data.detail || 'Failed'));
-            }
-        });
     }
 
     const saveStockCfgBtn = document.getElementById('save-stock-cfg-btn');
