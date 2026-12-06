@@ -37,6 +37,165 @@ body {
     min-height: 100vh;
 }
 
+/* --- Machine Boot / Startup Splash Animation --- */
+.kiosk-boot-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background:
+        radial-gradient(circle at 20% 25%, rgba(220, 252, 231, 0.85) 0%, transparent 48%),
+        radial-gradient(circle at 80% 75%, rgba(254, 249, 195, 0.9) 0%, transparent 50%),
+        #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kiosk-boot-splash.boot-exit {
+    opacity: 0;
+    transform: scale(1.04);
+    pointer-events: none;
+}
+
+.boot-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+}
+
+.boot-logo-stage {
+    position: relative;
+    width: 148px;
+    height: 148px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 22px;
+    animation: bootLogoPop 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.boot-logo-ring {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 3.5px solid transparent;
+    border-top-color: var(--primary);
+    border-right-color: var(--yellow);
+    border-bottom-color: #86efac;
+    animation: bootRingSpin 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.boot-logo-img {
+    width: 136px;
+    height: 136px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #ffffff;
+    padding: 4px;
+    border: 3px solid #bbf7d0;
+    box-shadow: 0 14px 36px rgba(21, 128, 61, 0.2);
+}
+
+.boot-title-wrap {
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+
+.boot-title-letters {
+    display: inline-flex;
+    align-items: baseline;
+    font-size: 44px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--primary-hover);
+    line-height: 1.1;
+}
+
+.boot-title-letters span {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(24px) scale(0.86);
+    animation: bootLetterWrite 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.boot-title-letters span.accent {
+    color: #ca8a04;
+}
+
+.boot-title-letters .boot-space {
+    width: 10px;
+}
+
+.boot-title-letters span:nth-child(1)  { animation-delay: 0.58s; }
+.boot-title-letters span:nth-child(2)  { animation-delay: 0.64s; }
+.boot-title-letters span:nth-child(3)  { animation-delay: 0.70s; }
+.boot-title-letters span:nth-child(4)  { animation-delay: 0.76s; }
+.boot-title-letters span:nth-child(5)  { animation-delay: 0.82s; }
+.boot-title-letters span:nth-child(6)  { animation-delay: 0.88s; }
+.boot-title-letters span:nth-child(7)  { animation-delay: 0.92s; }
+.boot-title-letters span:nth-child(8)  { animation-delay: 0.96s; }
+.boot-title-letters span:nth-child(9)  { animation-delay: 1.02s; }
+.boot-title-letters span:nth-child(10) { animation-delay: 1.08s; }
+.boot-title-letters span:nth-child(11) { animation-delay: 1.14s; }
+
+.boot-subtitle {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    opacity: 0;
+    transform: translateY(8px);
+    animation: bootFadeUp 0.45s ease forwards 1.32s;
+}
+
+.boot-progress-track {
+    width: 240px;
+    height: 5px;
+    background: #e5efe8;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 22px;
+    opacity: 0;
+    animation: bootFadeUp 0.3s ease forwards 0.6s;
+}
+
+.boot-progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--primary) 0%, var(--yellow) 100%);
+    animation: bootProgressSweep 1.75s cubic-bezier(0.25, 0.8, 0.25, 1) forwards 0.65s;
+}
+
+@keyframes bootLogoPop {
+    0% { opacity: 0; transform: scale(0.55) translateY(16px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes bootRingSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes bootLetterWrite {
+    0% { opacity: 0; transform: translateY(24px) scale(0.86); filter: blur(3px); }
+    100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes bootFadeUp {
+    0% { opacity: 0; transform: translateY(8px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes bootProgressSweep {
+    0% { width: 0%; }
+    100% { width: 100%; }
+}
+
 .kiosk-topbar {
     background: linear-gradient(90deg, var(--primary-hover) 0%, var(--primary) 100%);
     border-bottom: 4px solid var(--yellow);

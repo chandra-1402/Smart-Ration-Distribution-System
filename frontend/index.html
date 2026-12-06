@@ -8,13 +8,32 @@
     <meta http-equiv="Expires" content="0">
     <title>RationSetu — Smart Ration Distribution Machine</title>
     <link rel="icon" type="image/png" href="/static/rationsetu-logo.png">
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v10">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v11">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
 </head>
 <body>
+    <!-- Machine Startup Splash Animation -->
+    <div id="kiosk-boot-splash" class="kiosk-boot-splash" aria-hidden="true">
+        <div class="boot-content">
+            <div class="boot-logo-stage">
+                <div class="boot-logo-ring"></div>
+                <img src="/static/rationsetu-logo.png" alt="Ration Setu" class="boot-logo-img">
+            </div>
+            <div class="boot-title-wrap">
+                <div class="boot-title-letters" aria-label="Ration Setu">
+                    <span>R</span><span>a</span><span>t</span><span>i</span><span>o</span><span>n</span><span class="boot-space">&nbsp;</span><span class="accent">S</span><span class="accent">e</span><span class="accent">t</span><span class="accent">u</span>
+                </div>
+            </div>
+            <div class="boot-subtitle" data-i18n="brandSub">SMART RATION DISTRIBUTION SYSTEM</div>
+            <div class="boot-progress-track">
+                <div class="boot-progress-fill"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- Full-Screen Landscape Tablet Machine Header -->
     <header class="kiosk-topbar">
         <div class="kiosk-brand">
@@ -349,6 +368,6 @@
         <span class="kiosk-footer-meta" data-i18n="footerTag">AUTOMATED PDS DISPENSING UNIT • BIOMETRIC &amp; LOAD-CELL VERIFIED</span>
     </footer>
 
-    <script src="/static/app.js?v=20261206_v10"></script>
+    <script src="/static/app.js?v=20261206_v11"></script>
 </body>
 </html>
