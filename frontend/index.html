@@ -3,8 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>Smart Ration Distribution System</title>
-    <link rel="stylesheet" href="/static/style.css?v=20261206_v2">
+    <link rel="stylesheet" href="/static/style.css?v=20261206_v3">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- MediaPipe Face Mesh for Real-Time Liveness & Blink Detection -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -125,7 +128,7 @@
 
                 <div class="input-group" style="margin-bottom: 18px;">
                     <label for="dispense-qty-input">Enter Quantity to Withdraw (KG)</label>
-                    <input type="number" id="dispense-qty-input" step="0.05" min="0.01" placeholder="Enter weight in KG">
+                    <input type="number" id="dispense-qty-input" step="any" min="0.01" placeholder="Enter weight in KG">
                     <div id="withdraw-error" class="error-msg hidden" style="margin-top: 10px;"></div>
                 </div>
 
@@ -211,6 +214,6 @@
         </section>
     </div>
 
-    <script src="/static/app.js?v=20261206_v2"></script>
+    <script src="/static/app.js?v=20261206_v3"></script>
 </body>
 </html>

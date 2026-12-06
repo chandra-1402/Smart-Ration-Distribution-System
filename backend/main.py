@@ -204,7 +204,7 @@ async def simulation_task(job_id: str, target_weight: float, beneficiary_id: str
             # Update beneficiary collected quantity
             beneficiary = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == beneficiary_id).first()
             if beneficiary:
-                beneficiary.collected_quantity += target_weight
+                beneficiary.collected_quantity = round((beneficiary.collected_quantity or 0.0) + target_weight, 3)
                 
             # Update job status
             job = db.query(models.DispenseJob).filter(models.DispenseJob.job_id == job_id).first()
@@ -587,7 +587,7 @@ async def hardware_sync(req: HardwareSyncRequest, db: Session = Depends(get_db))
             
             beneficiary = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == beneficiary_id).first()
             if beneficiary:
-                beneficiary.collected_quantity += req.current_weight
+                beneficiary.collected_quantity = round((beneficiary.collected_quantity or 0.0) + req.current_weight, 3)
                 
             job = db.query(models.DispenseJob).filter(models.DispenseJob.job_id == job_id).first()
             if job:

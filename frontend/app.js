@@ -307,12 +307,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (qtyInput) {
                 qtyInput.max = maxWithdrawable;
-                qtyInput.step = maxWithdrawable <= 2 ? '0.05' : '0.1';
                 qtyInput.value = maxWithdrawable.toFixed(2);
+            }
+            if (confirmDispenseBtn) {
+                confirmDispenseBtn.disabled = false;
+                confirmDispenseBtn.textContent = 'CONFIRM';
             }
             if (withdrawError) withdrawError.classList.add('hidden');
 
             showScreen(detailsScreen);
+            if (qtyInput) setTimeout(() => { qtyInput.focus(); qtyInput.select(); }, 50);
 
         } catch (err) {
             console.error("Biometric verification error:", err);
@@ -388,6 +392,12 @@ document.addEventListener('DOMContentLoaded', () => {
         qtyInput.addEventListener('input', () => {
             if (withdrawError) withdrawError.classList.add('hidden');
         });
+        qtyInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (confirmDispenseBtn) confirmDispenseBtn.click();
+            }
+        });
     }
 
     if (confirmDispenseBtn) {
@@ -409,6 +419,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 return;
             }
+            confirmDispenseBtn.disabled = true;
+            confirmDispenseBtn.textContent = 'STARTING...';
             startDispensing(currentBeneficiary.beneficiary_id, qty);
         });
     }
@@ -448,6 +460,10 @@ document.addEventListener('DOMContentLoaded', () => {
             showScreen(dispenseScreen);
 
         } catch(err) {
+            if (confirmDispenseBtn) {
+                confirmDispenseBtn.disabled = false;
+                confirmDispenseBtn.textContent = 'CONFIRM';
+            }
             alert("Error starting dispense: " + err.message);
             showScreen(verifyScreen);
         }
