@@ -571,3 +571,105 @@ body {
     font-size: 13px;
     font-weight: 900;
 }
+
+/* Citizen Portal Shortcut on Kiosk */
+.kiosk-nav-links {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--border);
+}
+
+.portal-shortcut-link {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary);
+    text-decoration: none;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    transition: all 0.2s;
+}
+
+.portal-shortcut-link:hover {
+    background: #dbeafe;
+    border-color: #3b82f6;
+}
+
+/* Partial Withdrawal Selector on Kiosk Details Screen */
+.withdraw-box {
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    text-align: left;
+}
+
+.withdraw-box label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 10px;
+}
+
+.qty-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.qty-input-row input {
+    flex: 1;
+    padding: 12px 14px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    background: #ffffff;
+    outline: none;
+}
+
+.qty-input-row input:focus {
+    border-color: var(--primary);
+}
+
+.qty-presets {
+    display: flex;
+    gap: 6px;
+}
+
+.qty-chip {
+    padding: 9px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--primary);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.qty-chip:hover {
+    background: #eff6ff;
+    border-color: var(--primary);
+}
+
+.withdraw-carry-note {
+    margin-top: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--saffron);
+    line-height: 1.4;
+}
+
+.details-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}

@@ -9,11 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import text, func
 import asyncio
 from datetime import datetime
 
 import models
-from database import get_db
+from database import get_db, engine, Base
 
 app = FastAPI(title="Smart Ration Distribution API")
 
@@ -41,7 +42,7 @@ app.add_middleware(
 async def add_no_cache_headers(request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/static/") or path.startswith("/uploads/") or path in ["/", "/admin", "/user"]:
+    if path.startswith("/static/") or path.startswith("/uploads/") or path in ["/", "/admin", "/user", "/portal", "/beneficiary"]:
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -50,10 +51,27 @@ async def add_no_cache_headers(request, call_next):
 # In-memory store for active dispenses
 active_dispenses: Dict[str, dict] = {}
 
-# Auto-sync beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
+def ensure_schema_migrations():
+    """Safely create new tables and add new columns to SQLite without disturbing existing records."""
+    Base.metadata.create_all(bind=engine)
+    default_month = datetime.now().strftime("%Y-%m")
+    with engine.connect() as conn:
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(beneficiaries)")).fetchall()]
+        if "carryover_quantity" not in cols:
+            conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN carryover_quantity FLOAT DEFAULT 0.0"))
+        if "preferred_monthly_limit" not in cols:
+            conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN preferred_monthly_limit FLOAT"))
+        if "current_month_label" not in cols:
+            conn.execute(text(f"ALTER TABLE beneficiaries ADD COLUMN current_month_label VARCHAR DEFAULT '{default_month}'"))
+        conn.execute(text("UPDATE beneficiaries SET carryover_quantity = 0.0 WHERE carryover_quantity IS NULL"))
+        conn.execute(text(f"UPDATE beneficiaries SET current_month_label = '{default_month}' WHERE current_month_label IS NULL"))
+        conn.commit()
+
+# Auto-sync schema & beneficiary photos on startup to prevent data loss on ephemeral cloud restarts
 @app.on_event("startup")
 def sync_beneficiary_photos_on_startup():
     try:
+        ensure_schema_migrations()
         db = next(get_db())
         faces_dir = os.path.join(os.path.dirname(__file__), "uploads", "faces")
         os.makedirs(faces_dir, exist_ok=True)
@@ -73,6 +91,36 @@ def sync_beneficiary_photos_on_startup():
             print("Successfully auto-synced registered face photos on startup.")
     except Exception as e:
         print(f"Startup photo sync notice: {e}")
+
+def find_beneficiary_by_code(db: Session, beneficiary_id: str) -> Optional[models.Beneficiary]:
+    """Lookup beneficiary by exact or case-insensitive ID."""
+    clean_id = beneficiary_id.strip()
+    ben = db.query(models.Beneficiary).filter(models.Beneficiary.beneficiary_id == clean_id).first()
+    if not ben:
+        ben = db.query(models.Beneficiary).filter(
+            func.upper(models.Beneficiary.beneficiary_id) == clean_id.upper()
+        ).first()
+    return ben
+
+def serialize_beneficiary(b: models.Beneficiary) -> dict:
+    """Serialize beneficiary record along with carry-over and withdrawal limit fields."""
+    return {
+        "id": b.id,
+        "beneficiary_id": b.beneficiary_id,
+        "name": b.name,
+        "family_members": b.family_members,
+        "monthly_entitlement": round(b.monthly_entitlement or 0.0, 3),
+        "carryover_quantity": round(b.carryover_quantity or 0.0, 3),
+        "total_quota": b.total_quota,
+        "collected_quantity": round(b.collected_quantity or 0.0, 3),
+        "remaining_quantity": b.remaining_quantity,
+        "preferred_monthly_limit": round(b.preferred_monthly_limit, 3) if b.preferred_monthly_limit is not None else None,
+        "withdrawable_now": b.withdrawable_now,
+        "reserved_for_next_month": b.reserved_for_next_month,
+        "current_month_label": b.current_month_label or datetime.now().strftime("%Y-%m"),
+        "status": b.status,
+        "photo_url": b.photo_url
+    }
 
 # Hardware Mode config
 HARDWARE_MODE = True
@@ -215,9 +263,7 @@ class VerifyRequest(BaseModel):
 
 @app.post("/api/beneficiaries/verify")
 def verify_beneficiary(req: VerifyRequest, db: Session = Depends(get_db)):
-    beneficiary = db.query(models.Beneficiary).filter(
-        models.Beneficiary.beneficiary_id == req.beneficiary_id
-    ).first()
+    beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
     if not beneficiary:
         raise HTTPException(status_code=404, detail="BENEFICIARY NOT FOUND")
@@ -225,19 +271,15 @@ def verify_beneficiary(req: VerifyRequest, db: Session = Depends(get_db)):
     if beneficiary.status != models.BeneficiaryStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="BENEFICIARY INACTIVE")
         
-    remaining = beneficiary.remaining_quantity
-    
-    if remaining <= 0:
+    if beneficiary.withdrawable_now <= 0:
+        if beneficiary.remaining_quantity > 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"MONTHLY LIMIT REACHED ({beneficiary.reserved_for_next_month:.2f} KG RESERVED FOR NEXT MONTH)"
+            )
         raise HTTPException(status_code=400, detail="QUOTA EXHAUSTED")
         
-    return {
-        "beneficiary_id": beneficiary.beneficiary_id,
-        "name": beneficiary.name,
-        "family_members": beneficiary.family_members,
-        "monthly_entitlement": beneficiary.monthly_entitlement,
-        "collected_quantity": beneficiary.collected_quantity,
-        "remaining_quantity": remaining
-    }
+    return serialize_beneficiary(beneficiary)
 
 class FaceVerifyRequest(BaseModel):
     beneficiary_id: str
@@ -426,25 +468,36 @@ def reset_dispense():
 
 class StartDispenseRequest(BaseModel):
     beneficiary_id: str
+    requested_quantity: Optional[float] = None
 
 from fastapi import BackgroundTasks
 
 @app.post("/api/dispense/start")
 def start_dispensing(req: StartDispenseRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    beneficiary = db.query(models.Beneficiary).filter(
-        models.Beneficiary.beneficiary_id == req.beneficiary_id
-    ).first()
+    beneficiary = find_beneficiary_by_code(db, req.beneficiary_id)
     
-    if not beneficiary or beneficiary.remaining_quantity <= 0:
-        raise HTTPException(status_code=400, detail="Cannot start dispense. Invalid beneficiary or quota exhausted.")
+    if not beneficiary or beneficiary.withdrawable_now <= 0:
+        raise HTTPException(status_code=400, detail="Cannot start dispense. Invalid beneficiary or available quota exhausted.")
         
-    target_weight = beneficiary.remaining_quantity
+    max_allowed = beneficiary.withdrawable_now
+    if req.requested_quantity is not None:
+        if req.requested_quantity <= 0:
+            raise HTTPException(status_code=400, detail="Requested quantity must be greater than 0 KG.")
+        if req.requested_quantity > max_allowed + 1e-6:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Requested quantity ({req.requested_quantity:.2f} KG) exceeds available limit ({max_allowed:.2f} KG)."
+            )
+        target_weight = round(min(req.requested_quantity, max_allowed), 3)
+    else:
+        target_weight = max_allowed
+
     job_id = f"TXN-{datetime.now().strftime('%Y%m%d%H%M%S')}"
     
     # Create job in db
     new_job = models.DispenseJob(
         job_id=job_id,
-        beneficiary_id=req.beneficiary_id,
+        beneficiary_id=beneficiary.beneficiary_id,
         target_weight=target_weight,
         status=models.DispenseJobStatus.DISPENSING.value
     )
@@ -453,13 +506,13 @@ def start_dispensing(req: StartDispenseRequest, background_tasks: BackgroundTask
     
     # Start simulation task or hardware handoff
     if not HARDWARE_MODE:
-        background_tasks.add_task(simulation_task, job_id, target_weight, req.beneficiary_id)
+        background_tasks.add_task(simulation_task, job_id, target_weight, beneficiary.beneficiary_id)
     else:
         global hardware_active_job
         hardware_active_job = {
             "job_id": job_id,
             "target_weight": target_weight,
-            "beneficiary_id": req.beneficiary_id,
+            "beneficiary_id": beneficiary.beneficiary_id,
             "beneficiary_name": beneficiary.name,
             "status": "DISPENSING"
         }
@@ -637,17 +690,7 @@ def get_reports(db: Session = Depends(get_db)):
 @app.get("/api/beneficiaries")
 def get_beneficiaries(db: Session = Depends(get_db)):
     beneficiaries = db.query(models.Beneficiary).all()
-    return [{
-        "id": b.id,
-        "beneficiary_id": b.beneficiary_id,
-        "name": b.name,
-        "family_members": b.family_members,
-        "monthly_entitlement": b.monthly_entitlement,
-        "collected_quantity": b.collected_quantity,
-        "remaining_quantity": b.remaining_quantity,
-        "status": b.status,
-        "photo_url": b.photo_url
-    } for b in beneficiaries]
+    return [serialize_beneficiary(b) for b in beneficiaries]
 
 class BeneficiaryCreateUpdate(BaseModel):
     beneficiary_id: str
@@ -655,6 +698,8 @@ class BeneficiaryCreateUpdate(BaseModel):
     family_members: int
     monthly_entitlement: float
     collected_quantity: float
+    carryover_quantity: Optional[float] = 0.0
+    preferred_monthly_limit: Optional[float] = None
     status: str
     photo_base64: Optional[str] = None
 
@@ -671,7 +716,10 @@ def create_beneficiary(req: BeneficiaryCreateUpdate, db: Session = Depends(get_d
         name=req.name,
         family_members=req.family_members,
         monthly_entitlement=req.monthly_entitlement,
+        carryover_quantity=req.carryover_quantity or 0.0,
         collected_quantity=req.collected_quantity,
+        preferred_monthly_limit=req.preferred_monthly_limit,
+        current_month_label=datetime.now().strftime("%Y-%m"),
         status=req.status,
         photo_url=photo_url
     )
@@ -689,7 +737,10 @@ def update_beneficiary(id: int, req: BeneficiaryCreateUpdate, db: Session = Depe
     b.name = req.name
     b.family_members = req.family_members
     b.monthly_entitlement = req.monthly_entitlement
+    b.carryover_quantity = req.carryover_quantity if req.carryover_quantity is not None else (b.carryover_quantity or 0.0)
     b.collected_quantity = req.collected_quantity
+    if req.preferred_monthly_limit is not None:
+        b.preferred_monthly_limit = req.preferred_monthly_limit
     b.status = req.status
     
     if req.photo_base64:
@@ -699,6 +750,156 @@ def update_beneficiary(id: int, req: BeneficiaryCreateUpdate, db: Session = Depe
             
     db.commit()
     return {"message": "Updated successfully"}
+
+# --- Citizen / Beneficiary Self-Service Portal Endpoints ---
+
+@app.get("/api/portal/beneficiary/{beneficiary_id}")
+def get_beneficiary_portal_overview(beneficiary_id: str, db: Session = Depends(get_db)):
+    b = find_beneficiary_by_code(db, beneficiary_id)
+    if not b:
+        raise HTTPException(status_code=404, detail="Beneficiary ID not found. Please check your Ration Card / Beneficiary ID.")
+
+    txns = db.query(models.Transaction).filter(
+        models.Transaction.beneficiary_id == b.beneficiary_id
+    ).order_by(models.Transaction.created_at.desc()).all()
+
+    ledger = db.query(models.QuotaLedger).filter(
+        models.QuotaLedger.beneficiary_id == b.beneficiary_id
+    ).order_by(models.QuotaLedger.created_at.desc()).all()
+
+    completed_txns = [t for t in txns if t.status == models.TransactionStatus.COMPLETED.value]
+    last_taken_at = completed_txns[0].completed_at.isoformat() if completed_txns else None
+    all_time_collected = round(sum(t.actual_quantity for t in completed_txns), 3)
+
+    if (b.collected_quantity or 0.0) <= 0:
+        ration_status = "NOT_TAKEN"
+    elif b.remaining_quantity > 0:
+        ration_status = "PARTIALLY_TAKEN"
+    else:
+        ration_status = "FULLY_COLLECTED"
+
+    data = serialize_beneficiary(b)
+    data.update({
+        "ration_status": ration_status,
+        "has_taken_ration": (b.collected_quantity or 0.0) > 0,
+        "last_taken_at": last_taken_at,
+        "total_transactions_count": len(txns),
+        "total_all_time_collected": max(all_time_collected, round(b.collected_quantity or 0.0, 3)),
+        "transactions": [{
+            "transaction_id": t.transaction_id,
+            "target_quantity": round(t.target_quantity, 3),
+            "actual_quantity": round(t.actual_quantity, 3),
+            "status": t.status,
+            "created_at": t.created_at.isoformat(),
+            "completed_at": t.completed_at.isoformat()
+        } for t in txns],
+        "quota_history": [{
+            "month_label": row.month_label,
+            "base_entitlement": round(row.base_entitlement, 3),
+            "carryover_in": round(row.carryover_in, 3),
+            "collected": round(row.collected, 3),
+            "carryover_out": round(row.carryover_out, 3),
+            "notes": row.notes,
+            "created_at": row.created_at.isoformat()
+        } for row in ledger]
+    })
+    return data
+
+class WithdrawalPreferenceRequest(BaseModel):
+    preferred_monthly_limit: Optional[float] = None
+
+@app.post("/api/portal/beneficiary/{beneficiary_id}/withdrawal-preference")
+def update_withdrawal_preference(beneficiary_id: str, req: WithdrawalPreferenceRequest, db: Session = Depends(get_db)):
+    b = find_beneficiary_by_code(db, beneficiary_id)
+    if not b:
+        raise HTTPException(status_code=404, detail="Beneficiary not found")
+
+    if req.preferred_monthly_limit is None:
+        b.preferred_monthly_limit = None
+        db.commit()
+        return {
+            "message": "Monthly withdrawal preference reset to full available quota.",
+            "beneficiary": serialize_beneficiary(b)
+        }
+
+    limit = round(float(req.preferred_monthly_limit), 3)
+    already_collected = round(b.collected_quantity or 0.0, 3)
+
+    if limit < 0:
+        raise HTTPException(status_code=400, detail="Withdrawal amount cannot be negative.")
+    if limit < already_collected - 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot set limit below {already_collected:.2f} KG already collected this month."
+        )
+    if limit > b.total_quota + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Requested amount ({limit:.2f} KG) exceeds total available quota ({b.total_quota:.2f} KG)."
+        )
+
+    b.preferred_monthly_limit = min(limit, b.total_quota)
+    db.commit()
+
+    return {
+        "message": f"Saved! You can withdraw up to {b.withdrawable_now:.2f} KG more this month. {b.reserved_for_next_month:.2f} KG will be credited to next month.",
+        "beneficiary": serialize_beneficiary(b)
+    }
+
+def _next_month_str(month_label: str) -> str:
+    try:
+        year, month = map(int, month_label.split("-"))
+        if month == 12:
+            return f"{year + 1}-01"
+        return f"{year}-{month + 1:02d}"
+    except Exception:
+        now = datetime.now()
+        return f"{now.year + 1}-01" if now.month == 12 else f"{now.year}-{now.month + 1:02d}"
+
+@app.post("/api/admin/rollover-month")
+def rollover_month_quotas(db: Session = Depends(get_db)):
+    """Close current billing cycle and credit unused quota of each beneficiary to next month."""
+    beneficiaries = db.query(models.Beneficiary).all()
+    if not beneficiaries:
+        raise HTTPException(status_code=400, detail="No beneficiaries found")
+
+    rolled_over_count = 0
+    total_carryover_credited = 0.0
+    prev_month = beneficiaries[0].current_month_label or datetime.now().strftime("%Y-%m")
+    next_month = _next_month_str(prev_month)
+
+    for b in beneficiaries:
+        closing_month = b.current_month_label or prev_month
+        unused = b.remaining_quantity
+        carryover_in = round(b.carryover_quantity or 0.0, 3)
+        collected = round(b.collected_quantity or 0.0, 3)
+
+        ledger_entry = models.QuotaLedger(
+            beneficiary_id=b.beneficiary_id,
+            month_label=closing_month,
+            base_entitlement=round(b.monthly_entitlement or 0.0, 3),
+            carryover_in=carryover_in,
+            collected=collected,
+            carryover_out=unused,
+            notes=f"Credited {unused:.2f} KG unused balance to {next_month}"
+        )
+        db.add(ledger_entry)
+
+        b.carryover_quantity = unused
+        b.collected_quantity = 0.0
+        b.preferred_monthly_limit = None
+        b.current_month_label = next_month
+        rolled_over_count += 1
+        total_carryover_credited = round(total_carryover_credited + unused, 3)
+
+    db.commit()
+    return {
+        "message": f"Closed cycle {prev_month} and opened {next_month}. Credited {total_carryover_credited:.2f} KG across {rolled_over_count} beneficiaries.",
+        "previous_month": prev_month,
+        "new_month": next_month,
+        "rolled_over_count": rolled_over_count,
+        "total_carryover_credited": total_carryover_credited
+    }
 
 @app.get("/api/transactions")
 def get_transactions(db: Session = Depends(get_db)):
@@ -800,6 +1001,18 @@ def serve_admin_app(path: str):
 @app.head("/admin")
 def serve_admin_base():
     return FileResponse(os.path.join(static_dir, "admin.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/portal/{path:path}")
+@app.head("/portal/{path:path}")
+def serve_portal_subpath(path: str):
+    return FileResponse(os.path.join(static_dir, "portal.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/portal")
+@app.head("/portal")
+@app.get("/beneficiary")
+@app.head("/beneficiary")
+def serve_portal_base():
+    return FileResponse(os.path.join(static_dir, "portal.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 @app.get("/user")
 @app.head("/user")

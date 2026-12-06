@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PMGKAY Central Dashboard</title>
-    <link rel="stylesheet" href="/static/admin.css?v=20261123_v8">
+    <link rel="stylesheet" href="/static/admin.css?v=20261206_v1">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 
@@ -44,6 +44,7 @@
                 <a href="#" data-target="reports" class="nav-item">Reports</a>
                 <a href="#" data-target="machine" class="nav-item">Machine Status</a>
                 <a href="#" data-target="diagnostics" class="nav-item">Diagnostics</a>
+                <a href="/portal" target="_blank" class="nav-item" style="color: #93c5fd;">Citizen Portal ↗</a>
                 <a href="#" id="logout-btn" class="nav-item logout">Logout</a>
             </nav>
         </aside>
@@ -98,7 +99,10 @@
             <div id="view-beneficiaries" class="view">
                 <div class="header-row">
                     <h2>Beneficiaries</h2>
-                    <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button id="rollover-month-btn" class="primary-btn small-btn" style="background-color: var(--saffron);">↻ Next Month Rollover</button>
+                        <button id="add-beneficiary-btn" class="primary-btn small-btn">+ Add Beneficiary</button>
+                    </div>
                 </div>
 
                 <div class="table-container">
@@ -109,7 +113,8 @@
                                 <th>ID</th>
                                 <th>Name</th>
                                 <th>Members</th>
-                                <th>Entitlement</th>
+                                <th>Base Quota</th>
+                                <th>Carry-Over</th>
                                 <th>Collected</th>
                                 <th>Remaining</th>
                                 <th>Status</th>
@@ -426,7 +431,7 @@
                         <h4>Entitlement & Foodgrain Quota</h4>
                     </div>
 
-                    <div class="form-grid-3">
+                    <div class="form-grid-2">
                         <div class="input-group">
                             <label for="mod-ben-members">Family Size</label>
                             <div class="input-with-suffix">
@@ -439,6 +444,14 @@
                             <label for="mod-ben-monthly">Monthly Quota</label>
                             <div class="input-with-suffix">
                                 <input type="number" id="mod-ben-monthly" min="0" step="0.1" value="10.0">
+                                <span class="input-suffix">KG</span>
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="mod-ben-carryover">Carry-Over Credit</label>
+                            <div class="input-with-suffix">
+                                <input type="number" id="mod-ben-carryover" min="0" step="0.1" value="0.0">
                                 <span class="input-suffix">KG</span>
                             </div>
                         </div>
@@ -544,7 +557,7 @@
         </div>
     </div>
 
-        <script src="/static/admin.js?v=20261123_v8"></script>
+        <script src="/static/admin.js?v=20261206_v1"></script>
 </body>
 
 </html>

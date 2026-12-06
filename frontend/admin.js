@@ -124,16 +124,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<img src="${b.photo_url}?t=${Date.now()}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--success);" title="Enrolled Face">`
                     : `<span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #dc2626; font-weight: 600;">No Face</span>`;
 
+                const carryOver = Number(b.carryover_quantity || 0);
+                const limitNote = (b.preferred_monthly_limit !== null && b.preferred_monthly_limit !== undefined)
+                    ? `<div style="font-size:11px; color:#ea580c; font-weight:600;">Cap: ${Number(b.preferred_monthly_limit).toFixed(2)} KG</div>`
+                    : '';
+
                 tr.innerHTML = `
                     <td>${photoHtml}</td>
                     <td>${b.beneficiary_id}</td>
                     <td>${b.name}</td>
                     <td>${b.family_members}</td>
                     <td>${b.monthly_entitlement.toFixed(2)} KG</td>
+                    <td style="color: ${carryOver > 0 ? '#2563eb' : 'var(--text-muted)'}; font-weight: 600;">+${carryOver.toFixed(2)} KG</td>
                     <td>${b.collected_quantity.toFixed(2)} KG</td>
-                    <td>${b.remaining_quantity.toFixed(2)} KG</td>
+                    <td><strong>${b.remaining_quantity.toFixed(2)} KG</strong>${limitNote}</td>
                     <td><span style="color: ${b.status === 'Active' ? 'var(--success)' : 'var(--error)'}">${b.status}</span></td>
-                    <td><a class="edit-link" data-id="${b.id}" data-full='${JSON.stringify(b)}'>Edit</a></td>
+                    <td>
+                        <a class="edit-link" data-id="${b.id}" data-full='${JSON.stringify(b)}'>Edit</a>
+                        &nbsp;|&nbsp;
+                        <a href="/portal?id=${encodeURIComponent(b.beneficiary_id)}" target="_blank" style="color: #2563eb; text-decoration: none; font-weight: 600;">Portal ↗</a>
+                    </td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -145,6 +155,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
         } catch(e) { console.error(e); }
+    }
+
+    const rolloverBtn = document.getElementById('rollover-month-btn');
+    if (rolloverBtn) {
+        rolloverBtn.addEventListener('click', async () => {
+            if (!confirm("Close the current month and credit all beneficiaries' unused remaining quota into next month's account balance?")) return;
+            try {
+                const res = await fetch('/api/admin/rollover-month', { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Rollover failed');
+                alert(data.message);
+                loadBeneficiaries();
+                loadDashboard();
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        });
     }
 
     async function loadTransactions() {
@@ -479,6 +506,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('mod-ben-name').value = bData ? bData.name : '';
         document.getElementById('mod-ben-members').value = bData ? bData.family_members : '1';
         document.getElementById('mod-ben-monthly').value = bData ? bData.monthly_entitlement : '10.0';
+        const carryEl = document.getElementById('mod-ben-carryover');
+        if (carryEl) carryEl.value = bData && bData.carryover_quantity !== undefined ? bData.carryover_quantity : '0.0';
         document.getElementById('mod-ben-collected').value = bData ? bData.collected_quantity : '0.0';
         document.getElementById('mod-ben-status').value = bData ? bData.status : 'Active';
         
@@ -527,6 +556,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 name: name,
                 family_members: parseInt(document.getElementById('mod-ben-members').value) || 1,
                 monthly_entitlement: parseFloat(document.getElementById('mod-ben-monthly').value) || 0.0,
+                carryover_quantity: parseFloat((document.getElementById('mod-ben-carryover') || {}).value) || 0.0,
                 collected_quantity: parseFloat(document.getElementById('mod-ben-collected').value) || 0.0,
                 status: document.getElementById('mod-ben-status').value
             };

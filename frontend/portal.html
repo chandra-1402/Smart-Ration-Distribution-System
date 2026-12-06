@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RationSetu — Beneficiary Account Portal</title>
+    <link rel="stylesheet" href="/static/portal.css?v=20261206_v1">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Lookup / Login Screen -->
+    <div id="portal-login-screen" class="portal-login-screen active">
+        <div class="login-card">
+            <div class="tricolor-bar"></div>
+            <span class="gov-badge">PMGKAY • CITIZEN PORTAL</span>
+            <h1>Beneficiary Account</h1>
+            <p class="subtitle">Check remaining ration balance, verify past collection history, and customize your monthly withdrawal quota with automatic next-month carry-over.</p>
+
+            <div class="input-group">
+                <label for="portal-ben-id">Ration / Beneficiary ID</label>
+                <input type="text" id="portal-ben-id" placeholder="Enter ID (e.g. JH1001)" autocomplete="off">
+            </div>
+
+            <button id="portal-login-btn" class="primary-btn">View My Ration Account</button>
+
+            <div id="portal-login-error" class="error-msg hidden"></div>
+
+            <div class="demo-pills">
+                <span>Quick Demo IDs:</span>
+                <button type="button" class="demo-pill" data-id="JH1001">JH1001</button>
+                <button type="button" class="demo-pill" data-id="JH1002">JH1002</button>
+                <button type="button" class="demo-pill" data-id="JH1003">JH1003</button>
+                <button type="button" class="demo-pill" data-id="JH1004">JH1004</button>
+            </div>
+
+            <div class="portal-links-footer">
+                <a href="/">← Machine Dispense Kiosk</a>
+                <span>•</span>
+                <a href="/admin">Govt. Admin Dashboard →</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Beneficiary Dashboard -->
+    <div id="portal-dashboard" class="portal-dashboard hidden">
+        <header class="top-nav">
+            <div class="nav-brand">
+                <div class="brand-emblem">RS</div>
+                <div>
+                    <h2>RationSetu <span>Citizen Portal</span></h2>
+                    <p>Public Distribution System • Self-Service Account</p>
+                </div>
+            </div>
+
+            <div class="nav-actions">
+                <span class="cycle-pill" id="dash-cycle-pill">Cycle: -</span>
+                <button type="button" id="dash-refresh-btn" class="nav-btn secondary">↻ Refresh</button>
+                <a href="/" class="nav-btn primary-link">⚖️ Go to Machine</a>
+                <button type="button" id="dash-logout-btn" class="nav-btn danger">Switch ID</button>
+            </div>
+        </header>
+
+        <main class="portal-container">
+            <!-- Profile + Taken Status Hero Card -->
+            <section class="hero-card">
+                <div class="hero-profile">
+                    <div class="avatar-box">
+                        <img id="p-photo" src="" alt="Beneficiary Photo" class="hidden">
+                        <div id="p-photo-placeholder" class="avatar-placeholder">👤</div>
+                    </div>
+                    <div class="profile-meta">
+                        <div class="meta-top">
+                            <span class="id-chip" id="p-id">-</span>
+                            <span class="status-chip" id="p-account-status">-</span>
+                        </div>
+                        <h1 id="p-name">-</h1>
+                        <p class="family-line">Registered Family Members: <strong id="p-members">-</strong></p>
+                    </div>
+                </div>
+
+                <div class="ration-status-panel" id="p-ration-banner">
+                    <div class="ration-status-badge" id="p-ration-badge">CHECKING...</div>
+                    <div class="ration-status-text">
+                        <h3 id="p-ration-headline">-</h3>
+                        <p id="p-ration-subtext">-</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Quota Breakdown KPIs -->
+            <section class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Govt. Monthly Quota</span>
+                    <div class="kpi-val" id="k-monthly">0.00 KG</div>
+                    <span class="kpi-note">Fixed monthly sanction</span>
+                </div>
+                <div class="kpi-card accent-blue">
+                    <span class="kpi-label">Credited Carry-Over</span>
+                    <div class="kpi-val" id="k-carryover">+0.00 KG</div>
+                    <span class="kpi-note">Saved from previous month</span>
+                </div>
+                <div class="kpi-card accent-green">
+                    <span class="kpi-label">Taken This Month</span>
+                    <div class="kpi-val" id="k-collected">0.00 KG</div>
+                    <span class="kpi-note" id="k-collected-note">Not withdrawn yet</span>
+                </div>
+                <div class="kpi-card accent-saffron">
+                    <span class="kpi-label">Total Remaining Balance</span>
+                    <div class="kpi-val" id="k-remaining">0.00 KG</div>
+                    <span class="kpi-note" id="k-remaining-note">Available in account</span>
+                </div>
+            </section>
+
+            <!-- Flexible Withdrawal & Carry-Over Planner -->
+            <section class="planner-card">
+                <div class="planner-header">
+                    <div>
+                        <span class="section-tag">FLEXIBLE QUOTA PLANNER</span>
+                        <h2>Customize This Month's Withdrawal & Next-Month Credit</h2>
+                        <p>Need less grain than your fixed monthly quota? Enter how much you want to withdraw this month. The remaining unused quota will automatically stay in your account and be credited to next month.</p>
+                    </div>
+                    <div class="planner-badge" id="p-limit-badge">Using Full Quota</div>
+                </div>
+
+                <!-- Visual Quota Allocation Bar -->
+                <div class="quota-bar-wrap">
+                    <div class="quota-bar">
+                        <div class="bar-seg taken" id="bar-taken" style="width: 0%" title="Already Collected"></div>
+                        <div class="bar-seg withdrawable" id="bar-withdrawable" style="width: 0%" title="Available to Withdraw This Month"></div>
+                        <div class="bar-seg carryover" id="bar-carryover" style="width: 0%" title="Credited to Next Month"></div>
+                    </div>
+                    <div class="bar-legend">
+                        <span><i class="dot taken"></i> Collected (<strong id="leg-taken">0.00 KG</strong>)</span>
+                        <span><i class="dot withdrawable"></i> Allowed to Take Now (<strong id="leg-withdrawable">0.00 KG</strong>)</span>
+                        <span><i class="dot carryover"></i> Credited to Next Month (<strong id="leg-carryover">0.00 KG</strong>)</span>
+                    </div>
+                </div>
+
+                <div class="planner-controls">
+                    <div class="control-left">
+                        <label for="pref-limit-input">Total Ration You Want This Month (KG) <span class="range-hint" id="pref-range-hint">(0.00 – 0.00 KG)</span></label>
+                        <div class="input-slider-row">
+                            <input type="number" id="pref-limit-input" step="0.05" min="0">
+                            <input type="range" id="pref-limit-slider" step="0.05" min="0">
+                        </div>
+                        <div class="preset-row">
+                            <button type="button" class="preset-btn" data-pct="0">Skip Month (Save All)</button>
+                            <button type="button" class="preset-btn" data-pct="0.25">25%</button>
+                            <button type="button" class="preset-btn" data-pct="0.5">50%</button>
+                            <button type="button" class="preset-btn" data-pct="0.75">75%</button>
+                            <button type="button" class="preset-btn" data-pct="1">Full Quota (100%)</button>
+                        </div>
+                    </div>
+
+                    <div class="control-summary">
+                        <div class="summary-row">
+                            <span>Total Available Account Quota</span>
+                            <strong id="sum-total">0.00 KG</strong>
+                        </div>
+                        <div class="summary-row">
+                            <span>Can Withdraw at Machine Now</span>
+                            <strong class="text-navy" id="sum-now">0.00 KG</strong>
+                        </div>
+                        <div class="summary-row highlight-row">
+                            <span>Will Credit to Next Month</span>
+                            <strong class="text-saffron" id="sum-next">0.00 KG</strong>
+                        </div>
+
+                        <div class="planner-actions">
+                            <button type="button" id="save-pref-btn" class="primary-btn">Save Monthly Plan</button>
+                            <button type="button" id="reset-pref-btn" class="secondary-btn">Use Full Quota</button>
+                        </div>
+                        <div id="pref-feedback" class="pref-feedback hidden"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- History Tables Grid -->
+            <section class="history-grid">
+                <!-- Past Transactions -->
+                <div class="history-card">
+                    <div class="card-head">
+                        <div>
+                            <h3>Past Ration Transactions</h3>
+                            <p>Complete record of when and how much ration you collected</p>
+                        </div>
+                        <span class="count-pill" id="txn-count-pill">0 Records</span>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>Transaction ID</th>
+                                    <th>Date & Time Taken</th>
+                                    <th>Target</th>
+                                    <th>Dispensed</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="portal-txns-body">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Monthly Carry-Over Credit Ledger -->
+                <div class="history-card">
+                    <div class="card-head">
+                        <div>
+                            <h3>Next-Month Credit & Carry-Over Ledger</h3>
+                            <p>Monthly unused quota credited forward into your account</p>
+                        </div>
+                        <span class="count-pill" id="ledger-count-pill">0 Cycles</span>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>Cycle</th>
+                                    <th>Govt Quota</th>
+                                    <th>Prev. Credit</th>
+                                    <th>Taken</th>
+                                    <th>Credited Next</th>
+                                </tr>
+                            </thead>
+                            <tbody id="portal-ledger-body">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/portal.js?v=20261206_v1"></script>
+</body>
+</html>
