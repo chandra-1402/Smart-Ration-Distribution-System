@@ -1,4 +1,6 @@
 import os
+import ssl
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -21,16 +23,43 @@ AUDIT_DIR = os.path.join(UPLOADS_DIR, "audit")
 os.makedirs(FACES_DIR, exist_ok=True)
 os.makedirs(AUDIT_DIR, exist_ok=True)
 
-RAW_DB_URL = os.getenv("DATABASE_URL", "").strip()
-if RAW_DB_URL.startswith("psql "):
-    RAW_DB_URL = RAW_DB_URL[5:].strip()
-RAW_DB_URL = RAW_DB_URL.strip("'\"").strip()
+def _clean_db_url(raw: str) -> str:
+    val = (raw or "").strip()
+    if val.startswith("DATABASE_URL="):
+        val = val[len("DATABASE_URL="):].strip()
+    if val.startswith("psql "):
+        val = val[5:].strip()
+    val = val.strip("'\"").strip()
+    if val.startswith("postgres://"):
+        val = val.replace("postgres://", "postgresql://", 1)
+    return val
 
+def _select_postgres_driver_and_args(pg_url: str):
+    """Pick the first importable PostgreSQL DBAPI driver (psycopg3 -> psycopg2 -> pg8000)."""
+    parsed = urlparse(pg_url)
+    base_scheme = parsed.scheme.split("+", 1)[0]
+
+    for mod_name, driver_suffix in (("psycopg", "psycopg"), ("psycopg2", "psycopg2")):
+        try:
+            __import__(mod_name)
+            return pg_url.replace(f"{parsed.scheme}://", f"{base_scheme}+{driver_suffix}://", 1), {}
+        except ImportError:
+            continue
+
+    # Pure-Python fallback (pg8000) does not accept libpq query params like sslmode/channel_binding
+    try:
+        __import__("pg8000")
+        q_pairs = [(k, v) for k, v in parse_qsl(parsed.query) if k not in ("sslmode", "channel_binding")]
+        clean_parsed = parsed._replace(scheme=f"{base_scheme}+pg8000", query=urlencode(q_pairs))
+        ssl_mode = dict(parse_qsl(parsed.query)).get("sslmode", "")
+        c_args = {"ssl_context": ssl.create_default_context()} if ssl_mode in ("require", "verify-ca", "verify-full") else {}
+        return urlunparse(clean_parsed), c_args
+    except ImportError:
+        return pg_url, {}
+
+RAW_DB_URL = _clean_db_url(os.getenv("DATABASE_URL", ""))
 if RAW_DB_URL:
-    if RAW_DB_URL.startswith("postgres://"):
-        DATABASE_URL = RAW_DB_URL.replace("postgres://", "postgresql://", 1)
-    else:
-        DATABASE_URL = RAW_DB_URL
+    DATABASE_URL = RAW_DB_URL
     IS_SQLITE = DATABASE_URL.startswith("sqlite")
 else:
     DATABASE_URL = f"sqlite:///{DB_PATH}"
@@ -41,8 +70,10 @@ IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 if IS_SQLITE:
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
+    pg_url, pg_connect_args = _select_postgres_driver_and_args(DATABASE_URL)
     engine = create_engine(
-        DATABASE_URL,
+        pg_url,
+        connect_args=pg_connect_args,
         pool_pre_ping=True,
         pool_recycle=240,
         pool_size=5,
